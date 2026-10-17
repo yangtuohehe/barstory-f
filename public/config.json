@@ -1,0 +1,7 @@
+{
+  "casdoorServerUrl": "http://192.168.0.102:8000",
+  "clientId": "f449d4bc2bf2192228af",
+  "organizationName": "BarStory_user",
+  "appName": "barstory-backend",
+  "redirectPath": "/callback"
+}
