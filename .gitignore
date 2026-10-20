@@ -28,3 +28,4 @@ Dockerfile
 Dockerfile*
 .dockerignore
 docker-compose*.yml
+.default.conf

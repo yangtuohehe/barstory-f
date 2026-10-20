@@ -83,7 +83,7 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<!-- <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
@@ -200,6 +200,122 @@ const handleDelete = async () => {
     await request.delete('/api/user/local')
 
     localStorage.removeItem(`anon_${userStore.userInfo.username}`)
+
+    ElMessage.success('账号已注销')
+    userStore.clearUser()
+    router.push('/login')
+  } catch (error: any) {
+    if (error !== 'cancel') ElMessage.error('注销异常')
+  }
+}
+</script> -->
+
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import request from '../utils/request'
+import { useUserStore } from '../stores/user'
+import { casdoorServerUrl } from '../casdoor'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const userStore = useUserStore()
+const router = useRouter()
+
+const isEditing = ref(false)
+const editNameInput = ref('')
+
+const showUpdateDialog = ref(false)
+const isUpdating = ref(false)
+const updateForm = ref({
+  newUsername: '',
+  newDisplayName: '',
+  password: '',
+  confirmPassword: ''
+})
+
+onMounted(async () => {
+  await userStore.fetchUser()
+})
+
+// 统一清理本地状态并注销 Casdoor 会话
+const logoutCasdoorAndRedirect = () => {
+  userStore.clearUser()
+  fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).finally(() => {
+    router.push('/login')
+  })
+}
+
+const openUpdateDialog = () => {
+  updateForm.value = {
+    newUsername: userStore.userInfo?.username || '',
+    newDisplayName: userStore.userInfo?.displayName || '',
+    password: '',
+    confirmPassword: ''
+  }
+  showUpdateDialog.value = true
+}
+
+const submitUpdateAccount = async () => {
+  if (!updateForm.value.newUsername?.trim()) {
+    ElMessage.warning('账户名不能为空')
+    return
+  }
+  if (updateForm.value.password && updateForm.value.password !== updateForm.value.confirmPassword) {
+    ElMessage.error('两次输入的密码不一致！')
+    return
+  }
+
+  try {
+    isUpdating.value = true
+    const res = await request.put('/api/user/account', {
+      newUsername: updateForm.value.newUsername,
+      newDisplayName: updateForm.value.newDisplayName,
+      password: updateForm.value.password
+    })
+
+    if (res.data?.code === 200) {
+      ElMessage.success('资料修改成功，正在注销当前会话...')
+      showUpdateDialog.value = false
+      logoutCasdoorAndRedirect()
+    } else {
+      ElMessage.error(res.data?.message || '修改失败')
+    }
+  } catch (error: any) {
+    const errorMsg = error.response?.data?.message || error.message || '网络或服务器异常'
+    ElMessage.error('修改异常: ' + errorMsg)
+  } finally {
+    isUpdating.value = false
+  }
+}
+
+const startEdit = () => {
+  editNameInput.value = userStore.anonymousName
+  isEditing.value = true
+}
+
+const saveAnonymousName = () => {
+  if (editNameInput.value.length > 20) {
+    ElMessage.warning('匿名昵称过长')
+    return
+  }
+  userStore.setAnonymousName(editNameInput.value)
+  isEditing.value = false
+  ElMessage.success('匿名昵称已生效 (刷新后失效)')
+}
+
+const handleLogout = async () => {
+  try {
+    await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
+    ElMessage.success('已退出')
+    logoutCasdoorAndRedirect()
+  } catch (e) {}
+}
+
+const handleDelete = async () => {
+  try {
+    await ElMessageBox.confirm('注销账号不可恢复！确定吗？', '严重警告', { type: 'error' })
+    await request.delete('/api/user/casdoor')
+    await request.delete('/api/user/local')
 
     ElMessage.success('账号已注销')
     userStore.clearUser()
