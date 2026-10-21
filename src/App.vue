@@ -44,7 +44,7 @@ const userStore = useUserStore()
 // 🌟 1. 右上角点击逻辑：在首页和个人页之间来回切换
 const togglePage = () => {
   if (route.path === '/profile') {
-    router.push('/') 
+    router.push('/map') 
   } else {
     router.push('/profile') 
   }

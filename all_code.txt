@@ -2,14 +2,14 @@
 <!-- src/App.vue -->
 <template>
   <div id="app">
-    <!-- 鍏ㄥ眬瀵艰埅鏍?-->
+    <!-- 全局导航栏 -->
     <header class="app-header">
       <div class="logo" @click="router.push('/')">
         BarStory
       </div>
       
       <div class="user-section">
-        <!-- 馃専 鏍稿績瑕佹眰 1锛氱櫥褰曚簡鎵嶆樉绀猴紝鏈櫥褰曚粈涔堥兘涓嶆樉绀猴紙杩炴寜閽兘娌℃湁锛?-->
+        <!-- 🌟 核心要求 1：登录了才显示，未登录什么都不显示（连按钮都没有） -->
         <template v-if="userStore.userInfo">
           <div class="user-info-btn" @click="togglePage">
             <img 
@@ -17,7 +17,7 @@
               class="nav-avatar" 
               alt="avatar"
             />
-            <!-- 馃専 鏍稿績瑕佹眰 2锛氬鏋滄湁鏄电О鏄剧ず鏄电О锛屾病鏈夊氨鏄剧ず璐﹀彿锛岀粷涓嶆樉绀衡€滄湭璁剧疆鈥濊繖绉嶅簾璇?-->
+            <!-- 🌟 核心要求 2：如果有昵称显示昵称，没有就显示账号，绝不显示“未设置”这种废话 -->
             <span class="nav-nickname">
               {{ userStore.userInfo.displayName || userStore.userInfo.username }}
             </span>
@@ -26,7 +26,7 @@
       </div>
     </header>
 
-    <!-- 璺敱鍑哄彛 -->
+    <!-- 路由出口 -->
     <main class="app-main">
       <router-view />
     </main>
@@ -42,7 +42,7 @@ const router = useRouter()
 const route = useRoute() 
 const userStore = useUserStore()
 
-// 馃専 1. 鍙充笂瑙掔偣鍑婚€昏緫锛氬湪棣栭〉鍜屼釜浜洪〉涔嬮棿鏉ュ洖鍒囨崲
+// 🌟 1. 右上角点击逻辑：在首页和个人页之间来回切换
 const togglePage = () => {
   if (route.path === '/profile') {
     router.push('/') 
@@ -51,20 +51,22 @@ const togglePage = () => {
   }
 }
 
-// 馃専 2. 缁堟瀬鏉€鎵嬮攺锛氭姏寮?onMounted锛岀洿鎺ョ洃鍚矾鐢憋紒
-// 鍙浣犵櫥褰曞悗璺冲洖棣栭〉锛堝摢鎬?App.vue 娌″埛鏂帮級锛岃繖閲岀殑 watch 涔熶細鐬棿鎹曟崏鍒拌矾寰勫彉鍖栵紝绔嬪埢鍘诲唴瀛?鍚庣鎷挎暟鎹紒
+// 🌟 2. 终极杀手锏：抛弃 onMounted，直接监听路由！
+// 只要你登录后跳回首页（哪怕 App.vue 没刷新），这里的 watch 也会瞬间捕捉到路径变化，立刻去内存/后端拿数据！
 watch(
   () => route.path,
   async () => {
-    // 濡傛灉鏈湴鏈?token锛屼絾鏄?store 鐨勫唴瀛橀噷杩樻槸绌虹殑
+    // 如果本地有 token，但是 store 的内存里还是空的
     if (localStorage.getItem('token') && !userStore.userInfo) {
       const success = await userStore.fetchUser()
-      // 濡傛灉鍚庣璇?token 鍋囦簡/杩囨湡浜嗭紝绔嬪埢鎶婂唴瀛樻竻绌?      if (!success) {
+      // 如果后端说 token 假了/过期了，立刻把内存清空
+      if (!success) {
         userStore.clearUser()
       }
     }
   },
-  { immediate: true } // immediate: true 浠ｈ〃缃戦〉鍒氭墦寮€鏃朵篃绔嬪埢鎵ц涓€娆?)
+  { immediate: true } // immediate: true 代表网页刚打开时也立刻执行一次
+)
 </script>
 
 <style>
@@ -146,7 +148,6 @@ html, body {
 // src/casdoor.js
 import Sdk from 'casdoor-js-sdk'
 
-// 榛樿閰嶇疆锛堜笌 public/config.json 淇濇寔涓€鑷达紝浣滀负鍏滃簳锛?
 const defaultConfig = {
   serverUrl: 'http://localhost:8000',
   clientId: 'f449d4bc2bf2192228af',
@@ -155,68 +156,33 @@ const defaultConfig = {
   redirectPath: '/callback',
 }
 
-// 馃専 寮傛鍔犺浇杩愯鏃堕厤缃紝鍔犺浇瀹屾垚鍚庡垱寤?SDK 瀹炰緥
+export let casdoorServerUrl = defaultConfig.serverUrl
+
 export const casdoorSdkReady = fetch('/config.json')
   .then(res => res.json())
   .then(config => {
-    const sdk = new Sdk({
-      serverUrl: config.casdoorServerUrl,
+    casdoorServerUrl = config.casdoorServerUrl || defaultConfig.serverUrl
+    return new Sdk({
+      serverUrl: casdoorServerUrl,
       clientId: config.clientId,
       organizationName: config.organizationName,
       appName: config.appName,
       redirectPath: config.redirectPath,
     })
-    return sdk
   })
   .catch(err => {
-    console.error('鍔犺浇 config.json 澶辫触锛屼娇鐢ㄩ粯璁ら厤缃?, err)
+    console.error('加载 config.json 失败，使用默认配置', err)
     return new Sdk(defaultConfig)
   })
 
-// 鍚屾瀵煎嚭涓€涓粯璁ゅ疄渚嬶紙鍏滃簳锛岄厤缃姞杞藉畬鍓嶇殑鏃у疄渚嬶級
-export const casdoorSdk = new Sdk(defaultConfig)
-
-// 閰嶇疆鍔犺浇瀹屾垚鍚庤嚜鍔ㄦ浛鎹㈤粯璁ゅ疄渚?
-casdoorSdkReady.then(sdk => {
-  Object.assign(casdoorSdk, sdk)
-})
-
 
 === FILE: D:\CODE\project\barstory-f\src\main.js ===
-// src/main.ts
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
-import './style.css'
-import axios from 'axios'
-
-// 馃専 鍏ㄥ眬鎷︽埅鍣細姣忔鍙戣姹傚墠锛屾鏌ユ湰鍦版槸鍚︽湁 Token锛屾湁灏卞杩?Header
-axios.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token')
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`
-    }
-    return config
-  },
-  (error) => {
-    return Promise.reject(error)
-  }
-)
-
-// 褰撳悗绔繑鍥?401 (Token澶辨晥) 鏃讹紝鑷姩璺冲洖鐧诲綍椤?axios.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem('token')
-      router.push('/login')
-    }
-    return Promise.reject(error)
-  }
-)
 
 const app = createApp(App)
 app.use(createPinia())
@@ -225,312 +191,12 @@ app.use(ElementPlus)
 app.mount('#app')
 
 
-=== FILE: D:\CODE\project\barstory-f\src\style.css ===
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
-
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-}
-
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
-}
-
-#app {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-#center {
-  display: flex;
-  flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
-}
-
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
-  text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
-}
-
-#docs {
-  border-right: 1px solid var(--border);
-
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-}
-
-#next-steps ul {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
-}
-
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
-}
-
-.ticks {
-  position: relative;
-  width: 100%;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
-  }
-
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
-  }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
-}
-
-
-
 === FILE: D:\CODE\project\barstory-f\src\components\Header.vue ===
 <!-- src/components/Header.vue -->
 <template>
   <header class="header">
     <div class="header-left">
-      <!-- 馃専 缁?Logo 涔熷姞涓婂洖棣栭〉鐨勭偣鍑讳簨浠讹紝杩欐槸闈炲父绗﹀悎鐢ㄦ埛涔犳儻鐨勮璁?-->
+      <!-- 🌟 给 Logo 也加上回首页的点击事件，这是非常符合用户习惯的设计 -->
       <span class="logo-text" @click="goHome" style="cursor: pointer;">Logo</span>
     </div>
 
@@ -543,18 +209,18 @@ code {
         v-if="userStore.userInfo"
         class="user-profile"
         @click="toggleProfile"
-        title="鍒囨崲涓汉淇℃伅/棣栭〉"
+        title="切换个人信息/首页"
       >
         <div class="avatar">
           {{ (userStore.userInfo.username || userStore.userInfo.preferred_username || 'U').charAt(0).toUpperCase() }}
         </div>
         <span class="username">
-          {{ userStore.userInfo.username || userStore.userInfo.preferred_username || '鐢ㄦ埛' }}
+          {{ userStore.userInfo.username || userStore.userInfo.preferred_username || '用户' }}
         </span>
       </div>
 
       <div v-else class="unauth-status">
-        <span>鏈櫥褰?/span>
+        <span>未登录</span>
       </div>
     </div>
   </header>
@@ -568,16 +234,16 @@ const userStore = useUserStore()
 const router = useRouter()
 const route = useRoute()
 
-// 馃専 鏂板閫昏緫锛氬垽鏂綋鍓嶈矾鐢憋紝瀹炵幇鏉ュ洖鍒囨崲
+// 🌟 新增逻辑：判断当前路由，实现来回切换
 const toggleProfile = () => {
   if (route.path === '/profile') {
-    router.push('/') // 濡傛灉宸茬粡鍦ㄤ釜浜洪〉锛屽氨鍥炲埌棣栭〉
+    router.push('/') // 如果已经在个人页，就回到首页
   } else {
-    router.push('/profile') // 鍚﹀垯鍘讳釜浜洪〉
+    router.push('/profile') // 否则去个人页
   }
 }
 
-// 鐐瑰嚮 Logo 鍥為椤?
+// 点击 Logo 回首页
 const goHome = () => {
   if (route.path !== '/') {
     router.push('/')
@@ -586,7 +252,7 @@ const goHome = () => {
 </script>
 
 <style scoped>
-/* 淇濇寔浣犲師鏉ョ殑鏍峰紡涓嶅彉 */
+/* 保持你原来的样式不变 */
 .header {
   height: 60px;
   background-color: #ffffff;
@@ -612,112 +278,13 @@ const goHome = () => {
 </style>
 
 
-=== FILE: D:\CODE\project\barstory-f\src\components\HelloWorld.vue ===
-<script setup>
-import { ref } from 'vue'
-import viteLogo from '../assets/vite.svg'
-import heroImg from '../assets/hero.png'
-import vueLogo from '../assets/vue.svg'
-
-const count = ref(0)
-</script>
-
-<template>
-  <section id="center">
-    <div class="hero">
-      <img :src="heroImg" class="base" width="170" height="179" alt="" />
-      <img :src="vueLogo" class="framework" alt="Vue logo" />
-      <img :src="viteLogo" class="vite" alt="Vite logo" />
-    </div>
-    <div>
-      <h1>Get started</h1>
-      <p>Edit <code>src/App.vue</code> and save to test <code>HMR</code></p>
-    </div>
-    <button type="button" class="counter" @click="count++">
-      Count is {{ count }}
-    </button>
-  </section>
-
-  <div class="ticks"></div>
-
-  <section id="next-steps">
-    <div id="docs">
-      <svg class="icon" role="presentation" aria-hidden="true">
-        <use href="/icons.svg#documentation-icon"></use>
-      </svg>
-      <h2>Documentation</h2>
-      <p>Your questions, answered</p>
-      <ul>
-        <li>
-          <a href="https://vite.dev/" target="_blank">
-            <img class="logo" :src="viteLogo" alt="" />
-            Explore Vite
-          </a>
-        </li>
-        <li>
-          <a href="https://vuejs.org/" target="_blank">
-            <img class="button-icon" :src="vueLogo" alt="" />
-            Learn more
-          </a>
-        </li>
-      </ul>
-    </div>
-    <div id="social">
-      <svg class="icon" role="presentation" aria-hidden="true">
-        <use href="/icons.svg#social-icon"></use>
-      </svg>
-      <h2>Connect with us</h2>
-      <p>Join the Vite community</p>
-      <ul>
-        <li>
-          <a href="https://github.com/vitejs/vite" target="_blank">
-            <svg class="button-icon" role="presentation" aria-hidden="true">
-              <use href="/icons.svg#github-icon"></use>
-            </svg>
-            GitHub
-          </a>
-        </li>
-        <li>
-          <a href="https://chat.vite.dev/" target="_blank">
-            <svg class="button-icon" role="presentation" aria-hidden="true">
-              <use href="/icons.svg#discord-icon"></use>
-            </svg>
-            Discord
-          </a>
-        </li>
-        <li>
-          <a href="https://x.com/vite_js" target="_blank">
-            <svg class="button-icon" role="presentation" aria-hidden="true">
-              <use href="/icons.svg#x-icon"></use>
-            </svg>
-            X.com
-          </a>
-        </li>
-        <li>
-          <a href="https://bsky.app/profile/vite.dev" target="_blank">
-            <svg class="button-icon" role="presentation" aria-hidden="true">
-              <use href="/icons.svg#bluesky-icon"></use>
-            </svg>
-            Bluesky
-          </a>
-        </li>
-      </ul>
-    </div>
-  </section>
-
-  <div class="ticks"></div>
-  <section id="spacer"></section>
-</template>
-
-
-
 === FILE: D:\CODE\project\barstory-f\src\router\index.ts ===
 // src/router/index.ts
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../views/Home.vue'
 import Login from '../views/Login.vue'
 import Profile from '../views/Profile.vue'
-import Callback from '../views/Callback.vue' // 纭繚寮曞叆浜?Callback 缁勪欢
+import Callback from '../views/Callback.vue' // 确保引入了 Callback 组件
 
 const router = createRouter({
   history: createWebHistory(),
@@ -725,17 +292,17 @@ const router = createRouter({
     { path: '/', name: 'Home', component: Home },
     { path: '/login', name: 'Login', component: Login },
     { path: '/profile', name: 'Profile', component: Profile },
-    { path: '/callback', name: 'Callback', component: Callback } // 娣诲姞鍥炶皟璺敱
+    { path: '/callback', name: 'Callback', component: Callback } // 添加回调路由
   ]
 })
 
-// 馃専 鏂扮増鏃犵姸鎬佽矾鐢卞畧鍗?
+// 🌟 新版无状态路由守卫
 router.beforeEach((to, from, next) => {
   if (to.path === '/login' || to.path === '/callback') {
     return next()
   }
 
-  // 鐩存帴鍦ㄦ湰鍦板垽鏂槸鍚︽湁 Token
+  // 直接在本地判断是否有 Token
   const token = localStorage.getItem('token')
   if (token) {
     next()
@@ -747,45 +314,6 @@ router.beforeEach((to, from, next) => {
 export default router
 
 
-=== FILE: D:\CODE\project\barstory-f\src\stores\casdoor.ts ===
-// src/stores/casdoor.ts
-import Sdk from 'casdoor-js-sdk'
-
-// 榛樿閰嶇疆锛堜笌 public/config.json 淇濇寔涓€鑷达紝浣滀负鍏滃簳锛?
-const defaultConfig = {
-  serverUrl: 'http://localhost:8000',
-  clientId: 'f449d4bc2bf2192228af',
-  organizationName: 'BarStory_user',
-  appName: 'barstory-backend',
-  redirectPath: '/callback',
-}
-
-// 馃専 寮傛鍔犺浇杩愯鏃堕厤缃紝鍔犺浇瀹屾垚鍚庡垱寤?SDK 瀹炰緥
-export const casdoorSdkReady = fetch('/config.json')
-  .then(res => res.json())
-  .then(config => {
-    return new Sdk({
-      serverUrl: config.casdoorServerUrl,
-      clientId: config.clientId,
-      organizationName: config.organizationName,
-      appName: config.appName,
-      redirectPath: config.redirectPath,
-    })
-  })
-  .catch(err => {
-    console.error('鍔犺浇 config.json 澶辫触锛屼娇鐢ㄩ粯璁ら厤缃?, err)
-    return new Sdk(defaultConfig)
-  })
-
-// 鍚屾瀵煎嚭涓€涓粯璁ゅ疄渚嬶紙鍏滃簳锛岄厤缃姞杞藉畬鍓嶇殑鏃у疄渚嬶級
-export const casdoorSdk = new Sdk(defaultConfig)
-
-// 閰嶇疆鍔犺浇瀹屾垚鍚庤嚜鍔ㄦ浛鎹㈤粯璁ゅ疄渚?
-casdoorSdkReady.then(sdk => {
-  Object.assign(casdoorSdk, sdk)
-})
-
-
 === FILE: D:\CODE\project\barstory-f\src\stores\user.ts ===
 // src/stores/user.ts
 import { defineStore } from 'pinia'
@@ -794,11 +322,11 @@ import request from '../utils/request'
 export const useUserStore = defineStore('user', {
   state: () => ({
     userInfo: null as any,
-    anonymousName: '' // 馃専 鏂板锛氬瓨鏀惧湪鍐呭瓨涓殑鍖垮悕鏄电О锛堜竴鍒锋柊灏辨竻绌猴級
+    anonymousName: '' // 🌟 新增：存放在内存中的匿名昵称（一刷新就清空）
   }),
   actions: {
     async fetchUser() {
-      // 馃専 鎷︽埅閲嶅璇锋眰锛氬鏋滄湁鏁版嵁灏变笉鍙戠綉缁滆姹備簡
+      // 🌟 拦截重复请求：如果有数据就不发网络请求了
       if (this.userInfo) return true
 
       try {
@@ -813,14 +341,14 @@ export const useUserStore = defineStore('user', {
       }
     },
     
-    // 馃専 鏂板锛氫慨鏀瑰唴瀛樹腑鐨勫尶鍚嶆樀绉?
+    // 🌟 新增：修改内存中的匿名昵称
     setAnonymousName(name: string) {
       this.anonymousName = name
     },
 
     clearUser() {
       this.userInfo = null
-      this.anonymousName = '' // 閫€鍑烘椂椤轰究娓呯┖鍐呭瓨
+      this.anonymousName = '' // 退出时顺便清空内存
       localStorage.removeItem('token')
     }
   }
@@ -828,15 +356,16 @@ export const useUserStore = defineStore('user', {
 
 
 === FILE: D:\CODE\project\barstory-f\src\utils\request.ts ===
+// src/utils/request.ts
 import axios from 'axios'
+import router from '../router'
 
-// 馃専 鏋佺畝閰嶇疆锛氫笉闇€瑕佷换浣曠幆澧冨彉閲?
 const request = axios.create({
-  baseURL: '', // 鐣欑┖鍗冲彲
+  baseURL: '',
   timeout: 10000
 })
 
-// 璇锋眰鎷︽埅鍣?(淇濇寔浣犵殑 Token 閫昏緫)
+// 请求拦截器：自动携带 Token
 request.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token')
@@ -848,6 +377,18 @@ request.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
+// 响应拦截器：当后端返回 401 (Token失效) 时，自动清理并跳回登录页
+request.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('token')
+      router.push('/login')
+    }
+    return Promise.reject(error)
+  }
+)
+
 export default request
 
 
@@ -855,7 +396,7 @@ export default request
 <!-- src/views/Callback.vue -->
 <template>
   <div style="text-align: center; padding: 50px;">
-    鐧诲綍楠岃瘉涓紝璇风◢鍊?..
+    登录验证中，请稍候...
   </div>
 </template>
 
@@ -876,7 +417,7 @@ onMounted(async () => {
     const state = urlParams.get('state')
 
     if (!code) {
-      ElMessage.error('鍥炶皟鍦板潃缂哄皯 code 鍙傛暟')
+      ElMessage.error('回调地址缺少 code 参数')
       router.replace('/login')
       return
     }
@@ -886,19 +427,19 @@ onMounted(async () => {
     if (res.data.code === 200) {
       localStorage.setItem('token', res.data.data) 
       
-      // 鎷垮埌 token 鍚庯紝鍘熷湴鎷夊彇涓€娆＄敤鎴蜂俊鎭紝鎶婂唴瀛樺～婊?
+      // 拿到 token 后，原地拉取一次用户信息，把内存填满
       await userStore.fetchUser()
 
-      // 姝ｅ父鐧诲綍锛屽洖棣栭〉
-      ElMessage.success('鐧诲綍鎴愬姛')
+      // 正常登录，回首页
+      ElMessage.success('登录成功')
       router.replace('/')
     } else {
-      ElMessage.error('鐧诲綍澶辫触: ' + res.data.message)
+      ElMessage.error('登录失败: ' + res.data.message)
       router.replace('/login')
     }
   } catch (err: any) {
     console.error(err)
-    ElMessage.error('鎺堟潈寮傚父')
+    ElMessage.error('授权异常')
     router.replace('/login')
   }
 })
@@ -913,12 +454,12 @@ onMounted(async () => {
 <template>
   <div class="home-container">
     <div class="welcome-box">
-      <h1>馃憢 娆㈣繋鏉ュ埌 BarStory 绯荤粺</h1>
-      <p>鎮ㄧ殑韬唤宸叉牳楠岄€氳繃锛屾湇鍔＄郴缁熻繍琛屾甯搞€?/p>
+      <h1>👋 欢迎来到 BarStory 系统</h1>
+      <p>您的身份已核验通过，服务系统运行正常。</p>
       
       <div class="guide">
         <el-button type="primary" size="large" @click="goToProfile">
-          鍓嶅線涓汉涓績閰嶇疆淇℃伅
+          前往个人中心配置信息
         </el-button>
       </div>
     </div>
@@ -967,9 +508,9 @@ src/views/Login.vue
 <template>
   <div class="login-container">
     <div class="login-card">
-      <h2>缁熶竴鐧诲綍</h2>
+      <h2>统一登录</h2>
       <button class="login-btn" @click="handleLogin">
-        浣跨敤 Casdoor 鐧诲綍
+        使用 Casdoor 登录
       </button>
     </div>
   </div>
@@ -980,18 +521,18 @@ import { casdoorSdkReady } from '../casdoor'
 import { ElMessage } from 'element-plus'
 
 const handleLogin = async () => {
-  // 馃専 绛夊緟 config.json 鍔犺浇瀹屾垚鍚庡啀璺宠浆锛岄伩鍏嶇敤榛樿閰嶇疆
+  // 🌟 等待 config.json 加载完成后再跳转，避免用默认配置
   try {
     const sdk = await casdoorSdkReady
     window.location.href = sdk.getSigninUrl()
   } catch (err) {
-    ElMessage.error('鐧诲綍閰嶇疆鍔犺浇澶辫触锛岃绋嶅悗閲嶈瘯')
+    ElMessage.error('登录配置加载失败，请稍后重试')
   }
 }
 </script>
 
 <style scoped>
-/* 鍘熸湁鏍峰紡淇濇寔涓嶅彉 */
+/* 原有样式保持不变 */
 .login-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f3f5f9; }
 .login-card { background: white; padding: 40px 50px; border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.08); }
 .login-btn { padding: 12px 20px; background: #2f80ed; color: white; border: none; border-radius: 8px; cursor: pointer; }
@@ -1003,7 +544,7 @@ const handleLogin = async () => {
 <template>
   <div class="profile-container">
     <div class="profile-card">
-      <h2>涓汉涓績</h2>
+      <h2>个人中心</h2>
 
       <div v-if="userStore.userInfo" class="user-info">
         <div class="avatar-section">
@@ -1012,71 +553,71 @@ const handleLogin = async () => {
 
         <div class="info-list">
           <div class="info-item">
-            <span class="label">鏄电О锛?/span>
-            <span class="value">{{ userStore.userInfo.displayName || '鏈缃? }}</span>
+            <span class="label">昵称：</span>
+            <span class="value">{{ userStore.userInfo.displayName || '未设置' }}</span>
           </div>
           <div class="info-item">
-            <span class="label">璐﹀彿锛?/span>
+            <span class="label">账号：</span>
             <span class="value">{{ userStore.userInfo.username }}</span>
           </div>
           <div class="info-item">
-            <span class="label">閭锛?/span>
-            <span class="value">{{ userStore.userInfo.email || '鏈粦瀹? }}</span>
+            <span class="label">邮箱：</span>
+            <span class="value">{{ userStore.userInfo.email || '未绑定' }}</span>
           </div>
 
           <div class="info-item">
-            <span class="label">鍖垮悕鏄电О锛?/span>
+            <span class="label">匿名昵称：</span>
             <div class="edit-box" v-if="isEditing">
-              <el-input v-model="editNameInput" size="small" placeholder="璇疯緭鍏ュ尶鍚嶆樀绉? style="width: 150px; margin-right: 10px;" />
-              <el-button type="primary" size="small" @click="saveAnonymousName">淇濆瓨</el-button>
-              <el-button size="small" @click="isEditing = false">鍙栨秷</el-button>
+              <el-input v-model="editNameInput" size="small" placeholder="请输入匿名昵称" style="width: 150px; margin-right: 10px;" />
+              <el-button type="primary" size="small" @click="saveAnonymousName">保存</el-button>
+              <el-button size="small" @click="isEditing = false">取消</el-button>
             </div>
             <div v-else>
               <span class="value" style="margin-right: 10px;">
-                {{ userStore.anonymousName || '鏆傛棤' }}
+                {{ userStore.anonymousName || '暂无' }}
               </span>
-              <el-button link type="primary" size="small" @click="startEdit">璁剧疆</el-button>
+              <el-button link type="primary" size="small" @click="startEdit">设置</el-button>
             </div>
           </div>
         </div>
 
         <div class="action-buttons">
-          <!-- 馃専 鐩存帴瑙﹀彂鎵撳紑鏈湴寮圭獥鐨勬柟娉?-->
-          <el-button type="success" @click="openUpdateDialog">淇敼璧勬枡 / 瀵嗙爜</el-button>
-          <el-button @click="handleLogout">閫€鍑虹櫥褰?/el-button>
-          <el-button type="danger" @click="handleDelete">娉ㄩ攢璐﹀彿</el-button>
+          <!-- 🌟 直接触发打开本地弹窗的方法 -->
+          <el-button type="success" @click="openUpdateDialog">修改资料 / 密码</el-button>
+          <el-button @click="handleLogout">退出登录</el-button>
+          <el-button type="danger" @click="handleDelete">注销账号</el-button>
         </div>
       </div>
 
       <div v-else class="loading">
-        鍔犺浇涓?..
+        加载中...
       </div>
     </div>
 
-    <!-- 寮圭獥锛氶€氳繃 openUpdateDialog 鍞よ捣 -->
-    <el-dialog v-model="showUpdateDialog" title="淇敼璐︽埛鍚?/ 瀵嗙爜" width="400px">
+    <!-- 弹窗：通过 openUpdateDialog 唤起 -->
+    <el-dialog v-model="showUpdateDialog" title="修改账户名 / 密码" width="400px">
       <el-form :model="updateForm" label-width="85px">
-        <el-form-item label="鏂拌处鎴峰悕">
-          <el-input v-model="updateForm.newUsername" placeholder="璇疯緭鍏ユ柊璐︽埛鍚?鐧诲綍鐢?" />
+        <el-form-item label="新账户名">
+          <el-input v-model="updateForm.newUsername" placeholder="请输入新账户名(登录用)" />
           <div style="font-size: 12px; color: #E6A23C; line-height: 1.2; margin-top: 5px;">
-            娉ㄦ剰锛氫慨鏀硅处鎴峰悕鍚庯紝涓嬫鐧诲綍蹇呴』浣跨敤鏂拌处鎴峰悕銆?
+            注意：修改账户名后，下次登录必须使用新账户名。
           </div>
         </el-form-item>
-        <el-form-item label="鏄剧ず鏄电О">
-          <el-input v-model="updateForm.newDisplayName" placeholder="璇疯緭鍏ユ柊鏄电О" />
+        <el-form-item label="显示昵称">
+          <el-input v-model="updateForm.newDisplayName" placeholder="请输入新昵称" />
         </el-form-item>
-        <el-form-item label="鏂板瘑鐮?>
-          <el-input v-model="updateForm.password" type="password" show-password placeholder="涓嶄慨鏀瑰瘑鐮佽鐣欑┖" />
+        <el-form-item label="新密码">
+          <el-input v-model="updateForm.password" type="password" show-password placeholder="不修改密码请留空" />
         </el-form-item>
-        <el-form-item label="纭瀵嗙爜" v-if="updateForm.password">
-          <el-input v-model="updateForm.confirmPassword" type="password" show-password placeholder="璇峰啀娆¤緭鍏ユ柊瀵嗙爜" />
+        <el-form-item label="确认密码" v-if="updateForm.password">
+          <el-input v-model="updateForm.confirmPassword" type="password" show-password placeholder="请再次输入新密码" />
         </el-form-item>
       </el-form>
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="showUpdateDialog = false">鍙栨秷</el-button>
+          <el-button @click="showUpdateDialog = false">取消</el-button>
           <el-button type="primary" @click="submitUpdateAccount" :loading="isUpdating">
-            纭淇敼
+            确认修改
           </el-button>
         </span>
       </template>
@@ -1084,7 +625,7 @@ const handleLogin = async () => {
   </div>
 </template>
 
-<script setup lang="ts">
+<!-- <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
@@ -1110,7 +651,7 @@ onMounted(async () => {
   await userStore.fetchUser()
 })
 
-// 馃専 鎵撳紑鏈湴淇敼璧勬枡寮圭獥
+// 🌟 打开本地修改资料弹窗
 const openUpdateDialog = () => {
   updateForm.value = {
     newUsername: userStore.userInfo?.username || '',
@@ -1121,14 +662,14 @@ const openUpdateDialog = () => {
   showUpdateDialog.value = true
 }
 
-// API 妯″紡涓嬬殑鎻愪氦閫昏緫
+// API 模式下的提交逻辑
 const submitUpdateAccount = async () => {
   if (!updateForm.value.newUsername?.trim()) {
-    ElMessage.warning('璐︽埛鍚嶄笉鑳戒负绌?)
+    ElMessage.warning('账户名不能为空')
     return
   }
   if (updateForm.value.password && updateForm.value.password !== updateForm.value.confirmPassword) {
-    ElMessage.error('涓ゆ杈撳叆鐨勫瘑鐮佷笉涓€鑷达紒')
+    ElMessage.error('两次输入的密码不一致！')
     return
   }
 
@@ -1143,7 +684,7 @@ const submitUpdateAccount = async () => {
     const data = res.data ? res.data : res
 
     if (data.code === 200) {
-      ElMessage.success('璧勬枡淇敼鎴愬姛锛屾鍦ㄦ敞閿€褰撳墠浼氳瘽...')
+      ElMessage.success('资料修改成功，正在注销当前会话...')
       showUpdateDialog.value = false
       userStore.clearUser()
 
@@ -1154,11 +695,11 @@ const submitUpdateAccount = async () => {
         router.push('/login')
       })
     } else {
-      ElMessage.error(data.message || '淇敼澶辫触')
+      ElMessage.error(data.message || '修改失败')
     }
   } catch (error: any) {
-    const errorMsg = error.response?.data?.message || error.message || '缃戠粶鎴栨湇鍔″櫒寮傚父'
-    ElMessage.error('淇敼寮傚父: ' + errorMsg)
+    const errorMsg = error.response?.data?.message || error.message || '网络或服务器异常'
+    ElMessage.error('修改异常: ' + errorMsg)
   } finally {
     isUpdating.value = false
   }
@@ -1171,19 +712,19 @@ const startEdit = () => {
 
 const saveAnonymousName = () => {
   if (editNameInput.value.length > 20) {
-    ElMessage.warning('鍖垮悕鏄电О杩囬暱')
+    ElMessage.warning('匿名昵称过长')
     return
   }
   userStore.setAnonymousName(editNameInput.value)
   isEditing.value = false
-  ElMessage.success('鍖垮悕鏄电О宸茬敓鏁?(鍒锋柊鍚庡け鏁?')
+  ElMessage.success('匿名昵称已生效 (刷新后失效)')
 }
 
 const handleLogout = async () => {
   try {
-    await ElMessageBox.confirm('纭畾瑕侀€€鍑哄綋鍓嶈处鍙峰悧锛?, '鎻愮ず', { type: 'warning' })
+    await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
     userStore.clearUser()
-    ElMessage.success('宸查€€鍑?)
+    ElMessage.success('已退出')
 
     const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
     const casdoorBaseUrl = isDev ? 'http://localhost:8000' : ''
@@ -1196,17 +737,133 @@ const handleLogout = async () => {
 
 const handleDelete = async () => {
   try {
-    await ElMessageBox.confirm('娉ㄩ攢璐﹀彿涓嶅彲鎭㈠锛佺‘瀹氬悧锛?, '涓ラ噸璀﹀憡', { type: 'error' })
+    await ElMessageBox.confirm('注销账号不可恢复！确定吗？', '严重警告', { type: 'error' })
     await request.delete('/api/user/casdoor')
     await request.delete('/api/user/local')
 
     localStorage.removeItem(`anon_${userStore.userInfo.username}`)
 
-    ElMessage.success('璐﹀彿宸叉敞閿€')
+    ElMessage.success('账号已注销')
     userStore.clearUser()
     router.push('/login')
   } catch (error: any) {
-    if (error !== 'cancel') ElMessage.error('娉ㄩ攢寮傚父')
+    if (error !== 'cancel') ElMessage.error('注销异常')
+  }
+}
+</script> -->
+
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import request from '../utils/request'
+import { useUserStore } from '../stores/user'
+import { casdoorServerUrl } from '../casdoor'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const userStore = useUserStore()
+const router = useRouter()
+
+const isEditing = ref(false)
+const editNameInput = ref('')
+
+const showUpdateDialog = ref(false)
+const isUpdating = ref(false)
+const updateForm = ref({
+  newUsername: '',
+  newDisplayName: '',
+  password: '',
+  confirmPassword: ''
+})
+
+onMounted(async () => {
+  await userStore.fetchUser()
+})
+
+// 统一清理本地状态并注销 Casdoor 会话
+const logoutCasdoorAndRedirect = () => {
+  userStore.clearUser()
+  fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).finally(() => {
+    router.push('/login')
+  })
+}
+
+const openUpdateDialog = () => {
+  updateForm.value = {
+    newUsername: userStore.userInfo?.username || '',
+    newDisplayName: userStore.userInfo?.displayName || '',
+    password: '',
+    confirmPassword: ''
+  }
+  showUpdateDialog.value = true
+}
+
+const submitUpdateAccount = async () => {
+  if (!updateForm.value.newUsername?.trim()) {
+    ElMessage.warning('账户名不能为空')
+    return
+  }
+  if (updateForm.value.password && updateForm.value.password !== updateForm.value.confirmPassword) {
+    ElMessage.error('两次输入的密码不一致！')
+    return
+  }
+
+  try {
+    isUpdating.value = true
+    const res = await request.put('/api/user/account', {
+      newUsername: updateForm.value.newUsername,
+      newDisplayName: updateForm.value.newDisplayName,
+      password: updateForm.value.password
+    })
+
+    if (res.data?.code === 200) {
+      ElMessage.success('资料修改成功，正在注销当前会话...')
+      showUpdateDialog.value = false
+      logoutCasdoorAndRedirect()
+    } else {
+      ElMessage.error(res.data?.message || '修改失败')
+    }
+  } catch (error: any) {
+    const errorMsg = error.response?.data?.message || error.message || '网络或服务器异常'
+    ElMessage.error('修改异常: ' + errorMsg)
+  } finally {
+    isUpdating.value = false
+  }
+}
+
+const startEdit = () => {
+  editNameInput.value = userStore.anonymousName
+  isEditing.value = true
+}
+
+const saveAnonymousName = () => {
+  if (editNameInput.value.length > 20) {
+    ElMessage.warning('匿名昵称过长')
+    return
+  }
+  userStore.setAnonymousName(editNameInput.value)
+  isEditing.value = false
+  ElMessage.success('匿名昵称已生效 (刷新后失效)')
+}
+
+const handleLogout = async () => {
+  try {
+    await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
+    ElMessage.success('已退出')
+    logoutCasdoorAndRedirect()
+  } catch (e) {}
+}
+
+const handleDelete = async () => {
+  try {
+    await ElMessageBox.confirm('注销账号不可恢复！确定吗？', '严重警告', { type: 'error' })
+    await request.delete('/api/user/casdoor')
+    await request.delete('/api/user/local')
+
+    ElMessage.success('账号已注销')
+    userStore.clearUser()
+    router.push('/login')
+  } catch (error: any) {
+    if (error !== 'cancel') ElMessage.error('注销异常')
   }
 }
 </script>
@@ -1227,131 +884,9 @@ const handleDelete = async () => {
 </style>
 
 
-=== FILE: D:\CODE\project\barstory-f\src\views\Settings.vue ===
-<template>
-  <div class="settings-page">
-    <div class="settings-card">
-      <h2>璐﹀彿绠＄悊</h2>
-
-      <div class="info-box">
-        <p>褰撳墠鐧诲綍鐢ㄦ埛锛歿{ userStore.userInfo?.username || userStore.userInfo?.preferred_username || '鏈煡鐢ㄦ埛' }}</p>
-      </div>
-
-      <button class="danger-btn" @click="deleteAccount">
-        鍒犻櫎璐﹀彿
-      </button>
-
-      <div v-if="message" class="message-box" :class="{ error: isError }">
-        {{ message }}
-      </div>
-    </div>
-  </div>
-</template>
-
-<script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import axios from 'axios'
-import { useRouter } from 'vue-router'
-import { useUserStore } from '../stores/user'
-
-const userStore = useUserStore()
-const router = useRouter()
-
-const message = ref('')
-const isError = ref(false)
-
-onMounted(async () => {
-  await userStore.fetchUser()
-})
-
-const deleteAccount = async () => {
-  try {
-    // 绗?1 姝ワ細鍒犳湰鍦版暟鎹簱
-    await axios.delete('http://localhost:8080/api/user/local', {
-      withCredentials: true
-    })
-
-    // 绗?2 姝ワ細鍒?Casdoor 杩滅璐﹀彿
-    await axios.delete('http://localhost:8080/api/user/casdoor', {
-      withCredentials: true
-    })
-
-    message.value = '璐﹀彿宸插垹闄?
-    isError.value = false
-
-    router.push('/login')
-  } catch (error: any) {
-    const msg = error?.response?.data?.message || '鍒犻櫎澶辫触'
-    message.value = msg
-    isError.value = true
-  }
-}
-</script>
-
-<style scoped>
-.settings-page {
-  display: flex;
-  justify-content: center;
-  padding: 40px 20px;
-}
-
-.settings-card {
-  width: min(700px, 100%);
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 8px 20px rgba(0,0,0,0.08);
-  padding: 28px;
-}
-
-h2 {
-  margin-top: 0;
-  margin-bottom: 20px;
-  color: #1f2937;
-}
-
-.info-box {
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 24px;
-}
-
-.danger-btn {
-  border: none;
-  background: #dc2626;
-  color: white;
-  padding: 12px 20px;
-  border-radius: 10px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.danger-btn:hover {
-  opacity: 0.92;
-}
-
-.message-box {
-  margin-top: 20px;
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-
-.message-box.error {
-  background: #fef2f2;
-  color: #991b1b;
-  border-color: #fecaca;
-}
-</style>
-
-
 === FILE: D:\CODE\project\barstory-f\public\config.json ===
 {
-  "casdoorServerUrl": "http://192.168.0.102:8000",
+  "casdoorServerUrl": "http://192.168.0.101:8000",
   "clientId": "f449d4bc2bf2192228af",
   "organizationName": "BarStory_user",
   "appName": "barstory-backend",
@@ -4286,7 +3821,7 @@ h2 {
     "Dmitriy Mozgovoy (https://github.com/DigitalBrainJS)",
     "Nick Uraltsev (https://github.com/nickuraltsev)",
     "Emily Morehouse (https://github.com/emilyemorehouse)",
-    "Rub茅n Norte (https://github.com/rubennorte)",
+    "Rubén Norte (https://github.com/rubennorte)",
     "Justin Beckwith (https://github.com/JustinBeckwith)",
     "Martti Laine (https://github.com/codeclown)",
     "Xianming Zhong (https://github.com/chinesedfan)",
@@ -4709,7 +4244,7 @@ h2 {
 
 === FILE: D:\CODE\project\barstory-f\node_modules\combined-stream\package.json ===
 {
-  "author": "Felix Geisend枚rfer <felix@debuggable.com> (http://debuggable.com/)",
+  "author": "Felix Geisendörfer <felix@debuggable.com> (http://debuggable.com/)",
   "name": "combined-stream",
   "description": "A stream that emits multiple other streams one after another.",
   "version": "1.0.8",
@@ -5087,7 +4622,7 @@ h2 {
 
 === FILE: D:\CODE\project\barstory-f\node_modules\delayed-stream\package.json ===
 {
-  "author": "Felix Geisend枚rfer <felix@debuggable.com> (http://debuggable.com/)",
+  "author": "Felix Geisendörfer <felix@debuggable.com> (http://debuggable.com/)",
   "contributors": [
     "Mike Atkins <apeherder@gmail.com>"
   ],
@@ -5144,7 +4679,7 @@ h2 {
   "author": "Lovell Fuller <npm@lovell.info>",
   "contributors": [
     "Niklas Salmoukas <niklas@salmoukas.com>",
-    "Vin铆cius Louren莽o <vinyygamerlol@gmail.com>"
+    "Vinícius Lourenço <vinyygamerlol@gmail.com>"
   ],
   "license": "Apache-2.0",
   "devDependencies": {
@@ -6112,7 +5647,7 @@ h2 {
 
 === FILE: D:\CODE\project\barstory-f\node_modules\form-data\package.json ===
 {
-  "author": "Felix Geisend枚rfer <felix@debuggable.com> (http://debuggable.com/)",
+  "author": "Felix Geisendörfer <felix@debuggable.com> (http://debuggable.com/)",
   "name": "form-data",
   "description": "A library to create readable \"multipart/form-data\" streams. Can be used to submit forms and file uploads to other web applications.",
   "version": "4.0.6",
@@ -8423,7 +7958,7 @@ h2 {
   "author": "Bas Stottelaar",
   "contributors": [
     {
-      "name": "涓夊挷鏅哄瓙",
+      "name": "三咲智子",
       "email": "sxzz@sxzz.moe",
       "url": "https://github.com/sxzz"
     }
@@ -8822,7 +8357,7 @@ h2 {
     "composition",
     "pigna",
     "pinia",
-    "pi帽a",
+    "piña",
     "safe",
     "setup",
     "store",
@@ -9093,7 +8628,7 @@ h2 {
   "author": "Anthony Fu <anthonyfu117@hotmail.com>",
   "contributors": [
     {
-      "name": "涓夊挷鏅哄瓙 Kevin Deng",
+      "name": "三咲智子 Kevin Deng",
       "email": "sxzz@sxzz.moe"
     }
   ],
@@ -9498,12 +9033,12 @@ h2 {
     "Chris Truter <jeffpalentine@gmail.com>",
     "Daniel Espeset <daniel@danielespeset.com>",
     "Jamie Wong <jamie.lf.wong@gmail.com>",
-    "Eddy Bru毛l <ejpbruel@mozilla.com>",
+    "Eddy Bruël <ejpbruel@mozilla.com>",
     "Hawken Rives <hawkrives@gmail.com>",
     "Gilad Peleg <giladp007@gmail.com>",
     "djchie <djchie.dev@gmail.com>",
     "Gary Ye <garysye@gmail.com>",
-    "Nicolas Laleve虂e <nicolas.lalevee@hibnet.org>"
+    "Nicolas Lalevée <nicolas.lalevee@hibnet.org>"
   ],
   "repository": "7rulnik/source-map-js",
   "main": "./source-map.js",
@@ -10657,7 +10192,8 @@ h2 {
 
 
 === FILE: D:\CODE\project\barstory-f\vite.config.js ===
-// vite.config.ts 淇濇寔杩欐牱涓嶅姩锛?import { defineConfig } from 'vite'
+// vite.config.ts 保持这样不动！
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
@@ -10666,7 +10202,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://192.168.0.102:8080',
+        target: 'http://192.168.0.101:8080',
         changeOrigin: true
       }
     }
@@ -10675,24 +10211,25 @@ export default defineConfig({
 
 
 === FILE: D:\CODE\project\barstory-f\default.conf ===
+#给docker容器里的nginx配置文件
 server {
     listen       80;
     server_name  localhost;
 
-    # 1. 鍓嶇闈欐€佹枃浠惰矾鐢?
+    # 1. 前端静态文件路由
     location / {
         root   /usr/share/nginx/html;
         index  index.html index.htm;
-        try_files $uri $uri/ /index.html; # Vue Router 蹇呴』鐨勯厤缃?
+        try_files $uri $uri/ /index.html; # Vue Router 必须的配置
     }
 
-    # 2. 銆愬叧閿慨澶嶃€戝悗绔帴鍙ｅ弽鍚戜唬鐞?
-    # 鍑℃槸 /api 寮€澶寸殑璇锋眰锛屽叏閮ㄨ浆鍙戠粰 Spring Boot
+    # 2. 【关键修复】后端接口反向代理
+    # 凡是 /api 开头的请求，全部转发给 Spring Boot
     location /api/ {
-        # 娉ㄦ剰锛氳繖閲岃鏀规垚浣?Spring Boot 鍚庣鐨勫疄闄呭眬鍩熺綉 IP 鍜岀鍙?
-        proxy_pass http://192.168.0.102:8080/api/;
+        # 注意：这里要改成你 Spring Boot 后端的实际局域网 IP 和端口
+        proxy_pass http://192.168.0.101:8080/api/;
         
-        # 浼犻€掑師濮嬭姹傚ご锛岄槻姝㈣法鍩熸垨 IP 涓㈠け
+        # 传递原始请求头，防止跨域或 IP 丢失
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

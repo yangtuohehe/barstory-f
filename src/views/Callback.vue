@@ -37,7 +37,7 @@ onMounted(async () => {
 
       // 正常登录，回首页
       ElMessage.success('登录成功')
-      router.replace('/')
+      router.replace('/map')
     } else {
       ElMessage.error('登录失败: ' + res.data.message)
       router.replace('/login')

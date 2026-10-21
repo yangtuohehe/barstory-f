@@ -3,5 +3,6 @@
   "clientId": "f449d4bc2bf2192228af",
   "organizationName": "BarStory_user",
   "appName": "barstory-backend",
-  "redirectPath": "/callback"
+  "redirectPath": "/callback",
+  "backendApiUrl": "http://192.168.0.101:8080"
 }

@@ -4,6 +4,7 @@ import Home from '../views/Home.vue'
 import Login from '../views/Login.vue'
 import Profile from '../views/Profile.vue'
 import Callback from '../views/Callback.vue' // 确保引入了 Callback 组件
+import MapSquare from '../views/MapSquare.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -11,7 +12,8 @@ const router = createRouter({
     { path: '/', name: 'Home', component: Home },
     { path: '/login', name: 'Login', component: Login },
     { path: '/profile', name: 'Profile', component: Profile },
-    { path: '/callback', name: 'Callback', component: Callback } // 添加回调路由
+    { path: '/callback', name: 'Callback', component: Callback }, // 添加回调路由
+    { path: '/map', name: 'MapSquare', component: MapSquare }
   ]
 })
 
