@@ -1,13 +1,31 @@
 <!-- src/views/MapSquare.vue -->
 <template>
   <div class="map-container">
-    <!-- 1. 核心地图组件：传入数据，监听点击 -->
+    <div class="map-top-left-controls">
+      <button class="explore-btn" @click="goToArExplore">
+        <span class="radar-icon">📡</span>
+        <span class="btn-text">酒吧探索</span>
+        <span v-if="undiscoveredCount > 0" class="undiscovered-badge">
+          {{ undiscoveredCount }} 未知
+        </span>
+      </button>
+    </div>
+
+    <transition name="el-zoom-in-top">
+      <div v-if="animatingCount > 0" class="sync-banner">
+        ✨ 正在同步雷达数据：为您点亮 {{ animatingCount }} 处新酒吧区域...
+      </div>
+    </transition>
+
     <AmapBoard 
-      :poi-list="poiList" 
-      @poi-click="handlePoiClick" 
+      :poi-list="poiStore.poiList" 
+      :newly-discovered-ids="poiStore.newlyDiscoveredIds"
+      :newly-unlocked-ids="poiStore.newlyUnlockedIds"
+      :center-location="poiStore.userLocation"
+      @poi-click="handlePoiClick"
+      @animation-complete="onAnimationComplete"
     />
 
-    <!-- 2. 核心抽屉组件：控制显示，传入当前选中的数据 -->
     <PoiDrawer 
       v-model:visible="showDrawer" 
       :poi="selectedPoi" 
@@ -16,53 +34,69 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AmapBoard from '../components/AmapBoard.vue'
 import PoiDrawer from '../components/PoiDrawer.vue'
-// import request from '../utils/request'
+import { usePoiStore, type PoiItem } from '../stores/poi'
+import { useUserStore } from '../stores/user'
 
-// 只需要维护纯粹的业务状态
-const poiList = ref<any[]>([])
+const router = useRouter()
+const poiStore = usePoiStore()
+const userStore = useUserStore()
+
 const showDrawer = ref(false)
-const selectedPoi = ref<any>(null)
+const selectedPoi = ref<PoiItem | null>(null)
+const animatingCount = ref(0)
 
-onMounted(() => {
-  // 进页面直接去拿业务数据即可，地图的初始化交给地图组件自己玩
-  fetchPoiList()
+const undiscoveredCount = computed(() => {
+  return poiStore.poiList.filter(p => !p.isUnlocked && !p.isDiscovered).length
 })
 
-// 获取地图 POI 列表
-const fetchPoiList = async () => {
-  try {
-    // 模拟唐山市的分布数据
-    poiList.value = [
-      // 已解锁区域 (霓虹色)
-      { id: 1, name: '唐山爱琴海酒吧', longitude: 118.1762, latitude: 39.6358, isUnlocked: true },
-      { id: 2, name: '万达广场 LiveHouse', longitude: 118.1882, latitude: 39.6258, isUnlocked: true },
-      
-      // 未解锁区域 (深蓝掩膜)
-      { id: 3, name: '未探明区域A', longitude: 118.1602, latitude: 39.6408, isUnlocked: false },
-      { id: 4, name: '未探明区域B', longitude: 118.1502, latitude: 39.6108, isUnlocked: false },
-      { id: 5, name: '未探明区域C', longitude: 118.1902, latitude: 39.6508, isUnlocked: false },
-      { id: 6, name: '未探明区域D', longitude: 118.2002, latitude: 39.6108, isUnlocked: false },
-    ]
-  } catch (error) {
-    ElMessage.error('获取位置列表失败')
+// 💥 修复横幅不弹出的问题：实时监听 store 数组长度，只要有变化立刻弹出横幅！
+watch(
+  () => poiStore.newlyDiscoveredIds.length + poiStore.newlyUnlockedIds.length,
+  (newVal) => {
+    if (newVal > 0) animatingCount.value = newVal
+  },
+  { immediate: true }
+)
+
+onMounted(async () => {
+  if (!userStore.userInfo) {
+    await userStore.fetchUser()
   }
+  await poiStore.fetchPoiList()
+})
+
+const goToArExplore = () => {
+  router.push('/ar')
 }
 
-// 接收来自地图组件的点击事件
-const handlePoiClick = (poi: any) => {
+const handlePoiClick = (poi: PoiItem) => {
+  if (!poi.isUnlocked) {
+    ElMessage.warning(`🔒 【${poi.name}】处于未解锁状态，请前往现场打卡解锁树洞！`)
+    return
+  }
   selectedPoi.value = poi
   showDrawer.value = true
+}
+
+const onAnimationComplete = () => {
+  animatingCount.value = 0 // 隐藏横幅
+  poiStore.clearNewlyDiscovered()
+  poiStore.clearNewlyUnlocked() 
 }
 </script>
 
 <style scoped>
-.map-container {
-  height: calc(100vh - 60px); 
-  width: 100%;
-  position: relative;
-}
+.map-container { height: calc(100vh - 60px); width: 100%; position: relative; overflow: hidden; }
+.map-top-left-controls { position: absolute; top: 20px; left: 20px; z-index: 100; display: flex; align-items: center; gap: 12px; }
+.explore-btn { display: flex; align-items: center; gap: 8px; padding: 10px 20px; background: rgba(15, 12, 29, 0.85); border: 1px solid #b22cff; border-radius: 24px; color: #ffffff; font-size: 15px; font-weight: bold; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 0 15px rgba(178, 44, 255, 0.45), inset 0 0 8px rgba(178, 44, 255, 0.25); transition: all 0.25s ease; }
+.explore-btn:hover { transform: translateY(-2px) scale(1.03); background: rgba(178, 44, 255, 0.25); box-shadow: 0 0 25px rgba(178, 44, 255, 0.8); }
+.radar-icon { font-size: 18px; animation: pulseRadar 2s infinite ease-in-out; }
+.undiscovered-badge { background: rgba(255, 255, 255, 0.15); color: #d18aff; font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid rgba(209, 138, 255, 0.4); }
+.sync-banner { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 100; background: rgba(20, 24, 34, 0.9); border: 1px solid #a0aab9; color: #e2e8f0; padding: 8px 22px; border-radius: 20px; font-size: 13px; font-weight: bold; letter-spacing: 1px; box-shadow: 0 0 20px rgba(160, 170, 185, 0.5); backdrop-filter: blur(8px); }
+@keyframes pulseRadar { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
 </style>

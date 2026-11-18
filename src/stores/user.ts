@@ -1,21 +1,21 @@
-// src/stores/user.ts
 import { defineStore } from 'pinia'
 import request from '../utils/request'
 
 export const useUserStore = defineStore('user', {
   state: () => ({
     userInfo: null as any,
-    anonymousName: '' // 🌟 新增：存放在内存中的匿名昵称（一刷新就清空）
+    anonymousName: ''
   }),
   actions: {
     async fetchUser() {
-      // 🌟 拦截重复请求：如果有数据就不发网络请求了
       if (this.userInfo) return true
 
       try {
         const res = await request.get('/api/user/me')
         if (res.data.code === 200 && res.data.data) {
           this.userInfo = res.data.data
+          // 🌟 登录/拉取用户信息成功后，立即自动恢复本地持久化的匿名昵称
+          this.restoreAnonymousName()
           return true
         }
         return false
@@ -23,15 +23,28 @@ export const useUserStore = defineStore('user', {
         return false
       }
     },
+
+    restoreAnonymousName() {
+      const username = this.userInfo?.username
+      if (!username) return
+      const storedStr = localStorage.getItem(`anon_limit_${username}`)
+      if (storedStr) {
+        try {
+          const storedData = JSON.parse(storedStr)
+          if (storedData.name) {
+            this.anonymousName = storedData.name
+          }
+        } catch (e) {}
+      }
+    },
     
-    // 🌟 新增：修改内存中的匿名昵称
     setAnonymousName(name: string) {
       this.anonymousName = name
     },
 
     clearUser() {
       this.userInfo = null
-      this.anonymousName = '' // 退出时顺便清空内存
+      this.anonymousName = ''
       localStorage.removeItem('token')
     }
   }

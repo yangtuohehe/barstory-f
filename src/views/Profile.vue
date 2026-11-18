@@ -6,7 +6,8 @@
 
       <div v-if="userStore.userInfo" class="user-info">
         <div class="avatar-section">
-          <img :src="userStore.userInfo.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'" class="avatar" />
+          <img :src="userStore.userInfo.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'"
+            class="avatar" />
         </div>
 
         <div class="info-list">
@@ -26,33 +27,38 @@
           <div class="info-item">
             <span class="label">匿名昵称：</span>
             <div class="edit-box" v-if="isEditing">
-              <el-input v-model="editNameInput" size="small" placeholder="请输入匿名昵称" style="width: 150px; margin-right: 10px;" />
+              <el-input v-model="editNameInput" size="small" placeholder="请输入匿名昵称"
+                style="width: 150px; margin-right: 10px;" @keyup.enter="saveAnonymousName" />
               <el-button type="primary" size="small" @click="saveAnonymousName">保存</el-button>
               <el-button size="small" @click="isEditing = false">取消</el-button>
             </div>
-            <div v-else>
+            <div v-else class="anon-display">
               <span class="value" style="margin-right: 10px;">
                 {{ userStore.anonymousName || '暂无' }}
               </span>
-              <el-button link type="primary" size="small" @click="startEdit">设置</el-button>
+              <el-button link type="primary" size="small" @click="startEdit"
+                :disabled="anonUpdateCount >= maxAnonUpdates">
+                设置
+              </el-button>
+              <span v-if="anonUpdateCount >= maxAnonUpdates" class="limit-warning">
+                今日修改次数已用完
+              </span>
+              <span v-else class="limit-info">
+                (今日还可修改 {{ maxAnonUpdates - anonUpdateCount }} 次)
+              </span>
             </div>
           </div>
         </div>
 
         <div class="action-buttons">
-          <!-- 🌟 直接触发打开本地弹窗的方法 -->
           <el-button type="success" @click="openUpdateDialog">修改资料 / 密码</el-button>
           <el-button @click="handleLogout">退出登录</el-button>
           <el-button type="danger" @click="handleDelete">注销账号</el-button>
         </div>
       </div>
-
-      <div v-else class="loading">
-        加载中...
-      </div>
+      <div v-else class="loading">加载中...</div>
     </div>
 
-    <!-- 弹窗：通过 openUpdateDialog 唤起 -->
     <el-dialog v-model="showUpdateDialog" title="修改账户名 / 密码" width="400px">
       <el-form :model="updateForm" label-width="85px">
         <el-form-item label="新账户名">
@@ -74,141 +80,12 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="showUpdateDialog = false">取消</el-button>
-          <el-button type="primary" @click="submitUpdateAccount" :loading="isUpdating">
-            确认修改
-          </el-button>
+          <el-button type="primary" @click="submitUpdateAccount" :loading="isUpdating">确认修改</el-button>
         </span>
       </template>
     </el-dialog>
   </div>
 </template>
-
-<!-- <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import request from '../utils/request'
-import { useUserStore } from '../stores/user'
-import { ElMessage, ElMessageBox } from 'element-plus'
-
-const userStore = useUserStore()
-const router = useRouter()
-
-const isEditing = ref(false)
-const editNameInput = ref('')
-
-const showUpdateDialog = ref(false)
-const isUpdating = ref(false)
-const updateForm = ref({
-  newUsername: '',
-  newDisplayName: '',
-  password: '',
-  confirmPassword: ''
-})
-
-onMounted(async () => {
-  await userStore.fetchUser()
-})
-
-// 🌟 打开本地修改资料弹窗
-const openUpdateDialog = () => {
-  updateForm.value = {
-    newUsername: userStore.userInfo?.username || '',
-    newDisplayName: userStore.userInfo?.displayName || '',
-    password: '',
-    confirmPassword: ''
-  }
-  showUpdateDialog.value = true
-}
-
-// API 模式下的提交逻辑
-const submitUpdateAccount = async () => {
-  if (!updateForm.value.newUsername?.trim()) {
-    ElMessage.warning('账户名不能为空')
-    return
-  }
-  if (updateForm.value.password && updateForm.value.password !== updateForm.value.confirmPassword) {
-    ElMessage.error('两次输入的密码不一致！')
-    return
-  }
-
-  try {
-    isUpdating.value = true
-    const res: any = await request.put('/api/user/account', {
-      newUsername: updateForm.value.newUsername,
-      newDisplayName: updateForm.value.newDisplayName,
-      password: updateForm.value.password
-    })
-
-    const data = res.data ? res.data : res
-
-    if (data.code === 200) {
-      ElMessage.success('资料修改成功，正在注销当前会话...')
-      showUpdateDialog.value = false
-      userStore.clearUser()
-
-      const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-      const casdoorBaseUrl = isDev ? 'http://localhost:8000' : ''
-
-      fetch(`${casdoorBaseUrl}/api/logout`, { mode: 'no-cors' }).finally(() => {
-        router.push('/login')
-      })
-    } else {
-      ElMessage.error(data.message || '修改失败')
-    }
-  } catch (error: any) {
-    const errorMsg = error.response?.data?.message || error.message || '网络或服务器异常'
-    ElMessage.error('修改异常: ' + errorMsg)
-  } finally {
-    isUpdating.value = false
-  }
-}
-
-const startEdit = () => {
-  editNameInput.value = userStore.anonymousName
-  isEditing.value = true
-}
-
-const saveAnonymousName = () => {
-  if (editNameInput.value.length > 20) {
-    ElMessage.warning('匿名昵称过长')
-    return
-  }
-  userStore.setAnonymousName(editNameInput.value)
-  isEditing.value = false
-  ElMessage.success('匿名昵称已生效 (刷新后失效)')
-}
-
-const handleLogout = async () => {
-  try {
-    await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
-    userStore.clearUser()
-    ElMessage.success('已退出')
-
-    const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    const casdoorBaseUrl = isDev ? 'http://localhost:8000' : ''
-
-    fetch(`${casdoorBaseUrl}/api/logout`, { mode: 'no-cors' }).finally(() => {
-      router.push('/login')
-    })
-  } catch (e) { }
-}
-
-const handleDelete = async () => {
-  try {
-    await ElMessageBox.confirm('注销账号不可恢复！确定吗？', '严重警告', { type: 'error' })
-    await request.delete('/api/user/casdoor')
-    await request.delete('/api/user/local')
-
-    localStorage.removeItem(`anon_${userStore.userInfo.username}`)
-
-    ElMessage.success('账号已注销')
-    userStore.clearUser()
-    router.push('/login')
-  } catch (error: any) {
-    if (error !== 'cancel') ElMessage.error('注销异常')
-  }
-}
-</script> -->
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
@@ -220,31 +97,57 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 
 const userStore = useUserStore()
 const router = useRouter()
-
 const isEditing = ref(false)
 const editNameInput = ref('')
-
 const showUpdateDialog = ref(false)
 const isUpdating = ref(false)
-const updateForm = ref({
-  newUsername: '',
-  newDisplayName: '',
-  password: '',
-  confirmPassword: ''
-})
+const updateForm = ref({ newUsername: '', newDisplayName: '', password: '', confirmPassword: '' })
+const maxAnonUpdates = 3
+const anonUpdateCount = ref(0)
+
+const getTodayDate = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+const initAnonLimit = () => {
+  const username = userStore.userInfo?.username
+  if (!username) return
+  const key = `anon_limit_${username}`
+  const storedStr = localStorage.getItem(key)
+  const today = getTodayDate()
+  if (storedStr) {
+    try {
+      const storedData = JSON.parse(storedStr)
+      if (storedData.name) userStore.setAnonymousName(storedData.name)
+      if (storedData.date === today) {
+        anonUpdateCount.value = storedData.count || 0
+      } else {
+        anonUpdateCount.value = 0
+        localStorage.setItem(key, JSON.stringify({ date: today, count: 0, name: storedData.name || '' }))
+      }
+    } catch (e) { anonUpdateCount.value = 0 }
+  } else {
+    localStorage.setItem(key, JSON.stringify({ date: today, count: 0, name: '' }))
+  }
+}
 
 onMounted(async () => {
   await userStore.fetchUser()
+  initAnonLimit()
 })
 
-// 统一清理本地状态并注销 Casdoor 会话
-const logoutCasdoorAndRedirect = () => {
+// 💥 暴力强制跳转登出，忽略跨域报错
+const forceLogout = () => {
   userStore.clearUser()
-  fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).finally(() => {
-    router.push('/login')
-  })
+  try {
+    fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).catch(() => {})
+  } catch(e) {}
+  window.location.replace('/login')
 }
 
+
+// 💥 补回被我漏掉的弹窗开启方法
 const openUpdateDialog = () => {
   updateForm.value = {
     newUsername: userStore.userInfo?.username || '',
@@ -256,15 +159,10 @@ const openUpdateDialog = () => {
 }
 
 const submitUpdateAccount = async () => {
-  if (!updateForm.value.newUsername?.trim()) {
-    ElMessage.warning('账户名不能为空')
-    return
-  }
+  if (!updateForm.value.newUsername?.trim()) return ElMessage.warning('账户名不能为空')
   if (updateForm.value.password && updateForm.value.password !== updateForm.value.confirmPassword) {
-    ElMessage.error('两次输入的密码不一致！')
-    return
+    return ElMessage.error('两次输入的密码不一致！')
   }
-
   try {
     isUpdating.value = true
     const res = await request.put('/api/user/account', {
@@ -272,42 +170,41 @@ const submitUpdateAccount = async () => {
       newDisplayName: updateForm.value.newDisplayName,
       password: updateForm.value.password
     })
-
     if (res.data?.code === 200) {
-      ElMessage.success('资料修改成功，正在注销当前会话...')
+      ElMessage.success('资料修改成功，请重新登录')
       showUpdateDialog.value = false
-      logoutCasdoorAndRedirect()
+      forceLogout()
     } else {
       ElMessage.error(res.data?.message || '修改失败')
     }
   } catch (error: any) {
-    const errorMsg = error.response?.data?.message || error.message || '网络或服务器异常'
-    ElMessage.error('修改异常: ' + errorMsg)
+    ElMessage.error('修改异常: ' + (error.response?.data?.message || '网络异常'))
   } finally {
     isUpdating.value = false
   }
 }
 
 const startEdit = () => {
+  if (anonUpdateCount.value >= maxAnonUpdates) return ElMessage.warning('今日修改次数已用完')
   editNameInput.value = userStore.anonymousName
   isEditing.value = true
 }
 
 const saveAnonymousName = () => {
-  if (editNameInput.value.length > 20) {
-    ElMessage.warning('匿名昵称过长')
-    return
-  }
-  userStore.setAnonymousName(editNameInput.value)
+  if (!editNameInput.value.trim()) return ElMessage.warning('匿名昵称不能为空')
+  if (editNameInput.value.length > 20) return ElMessage.warning('匿名昵称过长')
+  const newName = editNameInput.value.trim()
+  userStore.setAnonymousName(newName)
+  anonUpdateCount.value++
+  localStorage.setItem(`anon_limit_${userStore.userInfo?.username}`, JSON.stringify({ date: getTodayDate(), count: anonUpdateCount.value, name: newName }))
   isEditing.value = false
-  ElMessage.success('匿名昵称已生效 (刷新后失效)')
+  ElMessage.success('匿名昵称设置成功！')
 }
 
 const handleLogout = async () => {
   try {
     await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
-    ElMessage.success('已退出')
-    logoutCasdoorAndRedirect()
+    forceLogout()
   } catch (e) {}
 }
 
@@ -316,10 +213,8 @@ const handleDelete = async () => {
     await ElMessageBox.confirm('注销账号不可恢复！确定吗？', '严重警告', { type: 'error' })
     await request.delete('/api/user/casdoor')
     await request.delete('/api/user/local')
-
-    ElMessage.success('账号已注销')
-    userStore.clearUser()
-    router.push('/login')
+    localStorage.removeItem(`anon_limit_${userStore.userInfo?.username}`)
+    forceLogout()
   } catch (error: any) {
     if (error !== 'cancel') ElMessage.error('注销异常')
   }
@@ -337,6 +232,9 @@ const handleDelete = async () => {
 .label { color: #666; min-width: 80px; }
 .value { font-weight: 500; color: #333; }
 .edit-box { display: flex; align-items: center; }
+.anon-display { display: flex; align-items: center; }
+.limit-warning { color: #F56C6C; font-size: 12px; margin-left: 8px; font-weight: normal; }
+.limit-info { color: #909399; font-size: 12px; margin-left: 8px; font-weight: normal; }
 .loading { text-align: center; color: #999; padding: 20px 0; }
 .action-buttons { display: flex; gap: 15px; justify-content: center; margin-top: 20px; }
 </style>

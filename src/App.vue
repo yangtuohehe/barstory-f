@@ -1,14 +1,13 @@
 <!-- src/App.vue -->
 <template>
   <div id="app">
-    <!-- 全局导航栏 -->
-    <header class="app-header">
-      <div class="logo" @click="router.push('/')">
+    <!-- 全局导航栏（在 AR 全屏扫描页中隐藏） -->
+    <header v-if="route.path !== '/ar'" class="app-header">
+      <div class="logo" @click="router.push('/map')">
         BarStory
       </div>
       
       <div class="user-section">
-        <!-- 🌟 核心要求 1：登录了才显示，未登录什么都不显示（连按钮都没有） -->
         <template v-if="userStore.userInfo">
           <div class="user-info-btn" @click="togglePage">
             <img 
@@ -16,7 +15,6 @@
               class="nav-avatar" 
               alt="avatar"
             />
-            <!-- 🌟 核心要求 2：如果有昵称显示昵称，没有就显示账号，绝不显示“未设置”这种废话 -->
             <span class="nav-nickname">
               {{ userStore.userInfo.displayName || userStore.userInfo.username }}
             </span>
@@ -41,7 +39,6 @@ const router = useRouter()
 const route = useRoute() 
 const userStore = useUserStore()
 
-// 🌟 1. 右上角点击逻辑：在首页和个人页之间来回切换
 const togglePage = () => {
   if (route.path === '/profile') {
     router.push('/map') 
@@ -50,21 +47,17 @@ const togglePage = () => {
   }
 }
 
-// 🌟 2. 终极杀手锏：抛弃 onMounted，直接监听路由！
-// 只要你登录后跳回首页（哪怕 App.vue 没刷新），这里的 watch 也会瞬间捕捉到路径变化，立刻去内存/后端拿数据！
 watch(
   () => route.path,
   async () => {
-    // 如果本地有 token，但是 store 的内存里还是空的
     if (localStorage.getItem('token') && !userStore.userInfo) {
       const success = await userStore.fetchUser()
-      // 如果后端说 token 假了/过期了，立刻把内存清空
       if (!success) {
         userStore.clearUser()
       }
     }
   },
-  { immediate: true } // immediate: true 代表网页刚打开时也立刻执行一次
+  { immediate: true }
 )
 </script>
 
@@ -73,7 +66,7 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background-color: #f5f7fa; 
+  background-color: #050a14; 
 }
 </style>
 

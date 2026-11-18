@@ -4,5 +4,7 @@
   "organizationName": "BarStory_user",
   "appName": "barstory-backend",
   "redirectPath": "/callback",
-  "backendApiUrl": "http://192.168.0.101:8080"
+  "backendApiUrl": "http://192.168.0.101:8080",
+  "imgtuUploadUrl": "https://api.superbed.cn/upload",
+  "superbedToken": "8e577b09d042d97c3655a5a174d315d2"
 }
