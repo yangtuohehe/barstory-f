@@ -8,8 +8,6 @@
 
     <div class="tweet-list-wrapper">
       <el-scrollbar>
-        
-
         <el-divider style="margin: 15px 0;"></el-divider>
 
         <!-- 推文列表区域 -->
@@ -29,18 +27,17 @@
 
         <!-- 发布新树洞 -->
         <div class="post-tweet-box" v-if="poi">
-          
-          <!-- 🌟 恢复正常的文本输入区 -->
+          <!-- 🔧 改动点 3：在 placeholder 中提示需审核 -->
           <el-input 
             v-model="newTweetContent" 
             type="textarea" 
             :rows="3" 
-            placeholder="在这里写下新的树洞故事..." 
+            placeholder="在这里写下新的树洞故事（发布后需人工审核通过方可展示）..." 
             resize="none"
             :disabled="isPublishing"
           />
           
-          <!-- 🌟 发帖图片上传区 (可选) -->
+          <!-- 发帖图片上传区 (可选) -->
           <div class="upload-area" style="margin-top: 10px;">
             <el-upload
               v-if="!newTweetImageUrl"
@@ -62,14 +59,13 @@
 
           <div class="post-actions">
             <span class="current-identity">当前身份: {{ userStore.anonymousName || userStore.userInfo?.displayName || '匿名用户' }}</span>
-            <!-- 🌟 核心修改：仅在正在上传或正在发布时禁用按钮 -->
             <el-button 
               type="primary" 
               size="small" 
               @click="publishTweet" 
               :loading="isPublishing" 
               :disabled="isUploading">
-              发布树洞
+              提交审核并发布
             </el-button>
           </div>
         </div>
@@ -106,15 +102,12 @@ const isLoadingMore = ref(false)
 const uploadToThirdParty = async (options: any) => {
   isUploading.value = true
   const formData = new FormData()
-  
-  // 1. 聚合图床要求文件字段必须叫 'file'
   formData.append('file', options.file) 
 
   try {
     if (!thirdPartyConfig.url) {
       const res = await fetch('/config.json')
       const configData = await res.json()
-      // 提取你在 public/config.json 中配置的聚合图床信息
       thirdPartyConfig.url = configData.superbedUploadUrl || 'https://api.superbed.cn/upload'
       thirdPartyConfig.token = configData.superbedToken || ''
     }
@@ -123,13 +116,9 @@ const uploadToThirdParty = async (options: any) => {
       throw new Error('未在 config.json 中配置聚合图床的 Token')
     }
 
-    // 🌟🌟🌟 最核心的修改：聚合图床要求把 token 放在 FormData 里，决不能放在 Headers 里！
     formData.append('token', thirdPartyConfig.token)
-
-    // 🌟 发起上传请求：注意这里没有任何 Headers 参数！干净利落！
     const res = await axios.post(thirdPartyConfig.url, formData)
     
-    // 解析聚合图床的响应：err 为 0 表示成功，url 是外链
     if (res.data && res.data.err === 0 && res.data.url) {
       newTweetImageUrl.value = res.data.url
       options.onSuccess(res.data)
@@ -162,12 +151,18 @@ const fetchTweetsForPoi = async (poiId: number, isLoadMore = false) => {
     isLoadingMore.value = true
     const res = await request.get(`/api/tweets?poiId=${poiId}&page=${currentPage.value}&size=${pageSize}`)
     if (res.data.code === 200) {
-      const newData = res.data.data
-      if (newData.length < pageSize) hasMore.value = false
+      // 🔧 改动点 1：先用原始分页长度判断 hasMore，再过滤掉违规或未审核通过的帖子
+      const rawData = res.data.data || []
+      if (rawData.length < pageSize) hasMore.value = false
+
+      const validData = rawData.filter(
+        (t: any) => !t.isViolation && (!t.auditStatus || t.auditStatus === 'APPROVED')
+      )
+
       if (isLoadMore) {
-        tweetList.value.push(...newData)
+        tweetList.value.push(...validData)
       } else {
-        tweetList.value = newData
+        tweetList.value = validData
       }
     }
   } catch (error) {
@@ -184,7 +179,6 @@ const loadMore = () => {
 }
 
 const publishTweet = async () => {
-  // 🌟 去掉强制图片的校验，只判断是不是都为空
   if (!newTweetContent.value.trim() && !newTweetImageUrl.value) {
     return ElMessage.warning('内容或配图不能都为空')
   }
@@ -198,12 +192,10 @@ const publishTweet = async () => {
       authorName: userStore.anonymousName || userStore.userInfo?.displayName || '匿名用户'
     })
     if (res.data.code === 200) {
-      ElMessage.success('发布成功！')
+      // 🔧 改动点 2：改为审核提示，清空输入，不再立刻重刷列表
+      ElMessage.success('发布成功，已提交人工审核，审核通过后将展示！')
       newTweetContent.value = ''
       newTweetImageUrl.value = ''
-      currentPage.value = 1
-      hasMore.value = true
-      await fetchTweetsForPoi(props.poi.id, false)
     }
   } catch (error) {
     ElMessage.error('发布失败')

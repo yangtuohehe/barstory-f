@@ -1,18 +1,41 @@
 <!-- src/App.vue -->
 <template>
   <div id="app">
-    <!-- 全局导航栏（在 AR 全屏扫描页中隐藏） -->
     <header v-if="route.path !== '/ar'" class="app-header">
       <div class="logo" @click="router.push('/map')">
         BarStory
       </div>
-      
+
       <div class="user-section">
         <template v-if="userStore.userInfo">
+          <!-- 仅帖子审核员可见 -->
+          <el-button
+            v-if="userStore.isTweetAuditor"
+            :type="route.path === '/audit/tweets' ? 'primary' : 'default'"
+            size="small"
+            round
+            class="audit-nav-btn"
+            @click="router.push('/audit/tweets')"
+          >
+            帖子审核
+          </el-button>
+
+          <!-- 仅评论审核员可见 -->
+          <el-button
+            v-if="userStore.isCommentAuditor"
+            :type="route.path === '/audit/comments' ? 'primary' : 'default'"
+            size="small"
+            round
+            class="audit-nav-btn"
+            @click="router.push('/audit/comments')"
+          >
+            评论审核
+          </el-button>
+
           <div class="user-info-btn" @click="togglePage">
-            <img 
-              :src="userStore.userInfo.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'" 
-              class="nav-avatar" 
+            <img
+              :src="userStore.userInfo.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'"
+              class="nav-avatar"
               alt="avatar"
             />
             <span class="nav-nickname">
@@ -23,7 +46,6 @@
       </div>
     </header>
 
-    <!-- 路由出口 -->
     <main class="app-main">
       <router-view />
     </main>
@@ -36,14 +58,14 @@ import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from './stores/user'
 
 const router = useRouter()
-const route = useRoute() 
+const route = useRoute()
 const userStore = useUserStore()
 
 const togglePage = () => {
   if (route.path === '/profile') {
-    router.push('/map') 
+    router.push('/map')
   } else {
-    router.push('/profile') 
+    router.push('/profile')
   }
 }
 
@@ -66,7 +88,7 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background-color: #050a14; 
+  background-color: #050a14;
 }
 </style>
 
@@ -76,7 +98,6 @@ html, body {
   flex-direction: column;
   min-height: 100vh;
 }
-
 .app-header {
   height: 60px;
   background-color: #ffffff;
@@ -85,52 +106,86 @@ html, body {
   align-items: center;
   justify-content: space-between;
   padding: 0 40px;
-  position: relative; 
+  position: relative;
   z-index: 1000;
+  box-sizing: border-box;
 }
-
 .logo {
   font-size: 22px;
   font-weight: bold;
   color: #409EFF;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-
 .user-section {
   display: flex;
   align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
-
+.audit-nav-btn {
+  margin-left: 0 !important;
+  flex-shrink: 0;
+}
 .user-info-btn {
   display: flex;
   align-items: center;
   cursor: pointer;
-  padding: 4px 12px;
+  padding: 4px 10px;
   border-radius: 20px;
   background-color: #f4f4f5;
   transition: all 0.3s;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-
-.user-info-btn:hover {
-  background-color: #e9e9eb;
-  transform: translateY(-1px);
-}
-
 .nav-avatar {
   width: 28px;
   height: 28px;
   border-radius: 50%;
   object-fit: cover;
-  margin-right: 8px;
+  margin-right: 6px;
+  flex-shrink: 0;
 }
 
 .nav-nickname {
   font-size: 14px;
   color: #606266;
+  white-space: nowrap;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
 .app-main {
   flex: 1;
   position: relative;
 }
+
+@media (max-width: 768px) {
+  .app-header {
+    padding: 0 12px;
+  }
+  .logo {
+    font-size: 17px;
+  }
+  .user-section {
+    gap: 6px;
+  }
+  .audit-nav-btn {
+    padding: 5px 8px !important;
+    font-size: 12px !important;
+  }
+  .user-info-btn {
+    padding: 3px 6px;
+  }
+  .nav-avatar {
+    margin-right: 0;
+  }
+  /* 手机端顶栏空间紧，仅展示头像圆形按钮（如需保留文字可删掉下面这行，改为 max-width: 48px） */
+  .nav-nickname {
+    display: none;
+  }
+}
+
+
 </style>

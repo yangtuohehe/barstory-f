@@ -1,3 +1,4 @@
+// src/stores/user.ts
 import { defineStore } from 'pinia'
 import request from '../utils/request'
 
@@ -6,6 +7,24 @@ export const useUserStore = defineStore('user', {
     userInfo: null as any,
     anonymousName: ''
   }),
+  getters: {
+    userRoles(state): string[] {
+      if (!state.userInfo) return []
+      if (Array.isArray(state.userInfo.roles)) {
+        return state.userInfo.roles
+      }
+      if (typeof state.userInfo.role === 'string' && state.userInfo.role) {
+        return state.userInfo.role.split(',').map((r: string) => r.trim())
+      }
+      return []
+    },
+    isTweetAuditor(): boolean {
+      return this.userRoles.includes('TWEET_AUDITOR') || this.userRoles.includes('ADMIN')
+    },
+    isCommentAuditor(): boolean {
+      return this.userRoles.includes('COMMENT_AUDITOR') || this.userRoles.includes('ADMIN')
+    }
+  },
   actions: {
     async fetchUser() {
       if (this.userInfo) return true
@@ -14,7 +33,6 @@ export const useUserStore = defineStore('user', {
         const res = await request.get('/api/user/me')
         if (res.data.code === 200 && res.data.data) {
           this.userInfo = res.data.data
-          // 🌟 登录/拉取用户信息成功后，立即自动恢复本地持久化的匿名昵称
           this.restoreAnonymousName()
           return true
         }
@@ -37,7 +55,7 @@ export const useUserStore = defineStore('user', {
         } catch (e) {}
       }
     },
-    
+
     setAnonymousName(name: string) {
       this.anonymousName = name
     },

@@ -1,10 +1,10 @@
 <!-- src/components/TweetItem.vue -->
 <template>
-  <div class="tweet-content-card" :style="{ backgroundColor: bgColor }">
+  <!-- 🔧 改动点 1：原帖违规或未通过审核时，连同其下的评论区一起隐藏 -->
+  <div v-if="isTweetVisible" class="tweet-content-card" :style="{ backgroundColor: bgColor }">
     <div class="tweet-author">{{ tweet.authorName }}</div>
     <div class="tweet-text">{{ tweet.content }}</div>
     
-    <!-- 🌟 直接使用图床返回的外链渲染 -->
     <div class="tweet-image" v-if="tweet.imageUrl">
       <el-image 
         :src="tweet.imageUrl" 
@@ -20,11 +20,11 @@
       <el-button size="small" icon="ChatDotRound" @click="toggleComments">评论 ({{ tweet.commentCount }})</el-button>
     </div>
 
+    <!-- 🔧 改动点 2：移除 @comment-added 监听，不再把未审核评论直接插入列表 -->
     <CommentSection 
       v-if="tweet.showComments" 
       :tweetId="tweet.id"
       :comments="tweet.comments || []" 
-      @comment-added="handleCommentAdded"
     />
   </div>
 </template>
@@ -36,6 +36,11 @@ import CommentSection from './CommentSection.vue'
 import request from '../utils/request'
 
 const props = defineProps<{ tweet: any }>()
+
+// 🔧 改动点 1：判断原帖是否允许展示
+const isTweetVisible = computed(() => {
+  return !props.tweet.isViolation && (!props.tweet.auditStatus || props.tweet.auditStatus === 'APPROVED')
+})
 
 const bgColor = computed(() => {
   const red = props.tweet.redCount || 0
@@ -64,17 +69,19 @@ const toggleComments = async () => {
     try {
       const res = await request.get(`/api/tweets/${props.tweet.id}/comments`)
       if (res.data.code === 200) {
-        props.tweet.comments = res.data.data || []
-        props.tweet.commentCount = props.tweet.comments.length 
+        // 🔧 改动点 3：兜底过滤掉未审核或违规的评论
+        const validComments = (res.data.data || []).filter(
+          (c: any) => !c.isViolation && (!c.auditStatus || c.auditStatus === 'APPROVED')
+        )
+        props.tweet.comments = validComments
+        props.tweet.commentCount = validComments.length 
+      } else {
+        // 如果原帖在重审时刚被判定违规，后端拒绝返回评论，前端直接隐藏该帖子
+        props.tweet.isViolation = true
+        ElMessage.warning(res.data.message || '该帖子暂不可见')
       }
     } catch (error) { ElMessage.error('加载评论失败') }
   }
-}
-
-const handleCommentAdded = (newComment: any) => {
-  if (!props.tweet.comments) props.tweet.comments = []
-  props.tweet.comments.push(newComment)
-  props.tweet.commentCount++
 }
 </script>
 
