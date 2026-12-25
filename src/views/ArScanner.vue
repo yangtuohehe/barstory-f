@@ -9,7 +9,6 @@
   <div v-else class="ar-scanner-page">
     <div class="ar-header">
       <div class="header-content">
-        <el-button icon="ArrowLeft" circle @click="exitAr" class="exit-btn" title="返回地图"></el-button>
         <div class="slider-wrapper">
           <span class="range-label">探测范围: {{ currentRange }} km</span>
           <el-slider v-model="currentRange" :min="1" :max="5" :step="0.5" :show-tooltip="false" />

@@ -47,19 +47,31 @@
     </header>
 
     <main class="app-main">
-      <router-view />
+      <!-- 地图页常驻 DOM，切页时仅隐藏不拔出，解决手机端切回无法拖拽 -->
+      <div
+        v-if="hasVisitedMap && route.path !== '/login' && route.path !== '/callback'"
+        class="map-persistent-layer"
+        :class="{ 'map-hidden': route.path !== '/map' }"
+      >
+        <MapSquare />
+      </div>
+
+      <!-- 非地图页正常走路由渲染 -->
+      <router-view v-if="route.path !== '/map'" />
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from './stores/user'
+import MapSquare from './views/MapSquare.vue'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const hasVisitedMap = ref(false)
 
 const togglePage = () => {
   if (route.path === '/profile') {
@@ -71,7 +83,13 @@ const togglePage = () => {
 
 watch(
   () => route.path,
-  async () => {
+  async (newPath) => {
+    if (newPath === '/map') {
+      hasVisitedMap.value = true
+    } else if (newPath === '/login') {
+      hasVisitedMap.value = false
+    }
+
     if (localStorage.getItem('token') && !userStore.userInfo) {
       const success = await userStore.fetchUser()
       if (!success) {
@@ -84,7 +102,8 @@ watch(
 </script>
 
 <style>
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   height: 100%;
@@ -98,10 +117,11 @@ html, body {
   flex-direction: column;
   min-height: 100vh;
 }
+
 .app-header {
   height: 60px;
   background-color: #ffffff;
-  box-shadow: 0 1px 4px rgba(0,21,41,0.08);
+  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -110,6 +130,7 @@ html, body {
   z-index: 1000;
   box-sizing: border-box;
 }
+
 .logo {
   font-size: 22px;
   font-weight: bold;
@@ -118,16 +139,19 @@ html, body {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
 .user-section {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
 }
+
 .audit-nav-btn {
   margin-left: 0 !important;
   flex-shrink: 0;
 }
+
 .user-info-btn {
   display: flex;
   align-items: center;
@@ -139,6 +163,7 @@ html, body {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
 .nav-avatar {
   width: 28px;
   height: 28px;
@@ -156,36 +181,56 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .app-main {
   flex: 1;
   position: relative;
+}
+
+.map-persistent-layer {
+  position: fixed;
+  top: 60px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+}
+
+.map-persistent-layer.map-hidden {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
 }
 
 @media (max-width: 768px) {
   .app-header {
     padding: 0 12px;
   }
+
   .logo {
     font-size: 17px;
   }
+
   .user-section {
     gap: 6px;
   }
+
   .audit-nav-btn {
     padding: 5px 8px !important;
     font-size: 12px !important;
   }
+
   .user-info-btn {
     padding: 3px 6px;
   }
+
   .nav-avatar {
     margin-right: 0;
   }
+
   /* 手机端顶栏空间紧，仅展示头像圆形按钮（如需保留文字可删掉下面这行，改为 max-width: 48px） */
   .nav-nickname {
     display: none;
   }
 }
-
-
 </style>

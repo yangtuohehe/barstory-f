@@ -15,10 +15,10 @@ import { casdoorSdkReady } from '../casdoor'
 import { ElMessage } from 'element-plus'
 
 const handleLogin = async () => {
-  // 🌟 等待 config.json 加载完成后再跳转，避免用默认配置
   try {
     const sdk = await casdoorSdkReady
-    window.location.href = sdk.getSigninUrl()
+    const signinUrl = sdk.getSigninUrl()
+    window.location.href = `${signinUrl}&language=zh`
   } catch (err) {
     ElMessage.error('登录配置加载失败，请稍后重试')
   }

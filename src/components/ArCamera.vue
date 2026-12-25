@@ -1,19 +1,32 @@
 <!-- src/components/ArCamera.vue -->
 <template>
   <div class="ar-camera-container">
-    <video ref="videoElement" autoplay playsinline class="camera-video"></video>
-    
-    <!-- 无摄像头时的优雅降级背景 -->
-    <div v-if="cameraError" class="fallback-bg">
-      <!-- 🌟 将网格绑定陀螺仪数据，实现 3D 全景视差移动 -->
-      <div 
-        class="grid-overlay" 
+    <video
+      ref="videoElement"
+      autoplay
+      playsinline
+      webkit-playsinline="true"
+      muted
+      class="camera-video"
+    ></video>
+
+    <!-- 未拿到画面或被浏览器拦截时，提供手动点击触发权限弹窗 -->
+    <div v-if="cameraError || !isStreaming" class="fallback-bg">
+      <div
+        class="grid-overlay"
         :style="{
           backgroundPositionX: `${-alpha * 15}px`,
           transform: `perspective(500px) rotateX(${Math.min(80, Math.max(0, beta - 10))}deg)`
         }"
       ></div>
-      <div class="fallback-text">AR 视窗已激活<br>未检测到摄像头，启用模拟网格</div>
+      <div class="fallback-panel">
+        <div class="fallback-text">
+          {{ statusMessage }}
+        </div>
+        <button class="retry-camera-btn" @click="initCamera">
+          点击开启摄像头
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -23,9 +36,10 @@ import { ref, onMounted, onUnmounted } from 'vue'
 
 const videoElement = ref<HTMLVideoElement | null>(null)
 const cameraError = ref(false)
+const isStreaming = ref(false)
+const statusMessage = ref('正在请求摄像头权限...')
 let mediaStream: MediaStream | null = null
 
-// 🌟 新增：独立监听陀螺仪驱动背景网格
 const alpha = ref(0)
 const beta = ref(90)
 
@@ -34,21 +48,47 @@ const handleOrientation = (e: DeviceOrientationEvent) => {
   beta.value = e.beta || 90
 }
 
-const initCamera = async () => {
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment' }
-    })
-    if (videoElement.value) {
-      videoElement.value.srcObject = mediaStream
-    }
-  } catch (error) {
-    cameraError.value = true
+const stopCamera = () => {
+  if (mediaStream) {
+    mediaStream.getTracks().forEach(track => track.stop())
+    mediaStream = null
   }
+  isStreaming.value = false
 }
 
-const stopCamera = () => {
-  if (mediaStream) mediaStream.getTracks().forEach(track => track.stop())
+const initCamera = async () => {
+  stopCamera()
+  cameraError.value = false
+  statusMessage.value = '正在请求摄像头权限...'
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    cameraError.value = true
+    statusMessage.value = '当前浏览器不支持摄像头 API（请确认使用 HTTPS 且非受限内置浏览器）'
+    return
+  }
+
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    })
+
+    if (videoElement.value) {
+      videoElement.value.srcObject = mediaStream
+      await videoElement.value.play()
+      isStreaming.value = true
+    }
+  } catch (error: any) {
+    cameraError.value = true
+    const name = error?.name || 'UnknownError'
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      statusMessage.value = '摄像头权限被拒绝，请在浏览器地址栏或手机系统设置中允许相机权限'
+    } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      statusMessage.value = '未检测到可用摄像头设备，已启用模拟网格'
+    } else {
+      statusMessage.value = `摄像头开启失败 (${name}): ${error?.message || '未知错误'}`
+    }
+  }
 }
 
 onMounted(() => {
@@ -77,7 +117,7 @@ onUnmounted(() => {
 .camera-video {
   width: 100%;
   height: 100%;
-  object-fit: cover; 
+  object-fit: cover;
 }
 
 .fallback-bg {
@@ -91,28 +131,52 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  z-index: 2;
 }
 
 .grid-overlay {
   position: absolute;
-  width: 200%; /* 加宽防止左右转头时穿帮 */
+  width: 200%;
   left: -50%;
   height: 100%;
-  background-image: 
+  background-image:
     linear-gradient(rgba(178, 44, 255, 0.3) 1px, transparent 1px),
     linear-gradient(90deg, rgba(178, 44, 255, 0.3) 1px, transparent 1px);
   background-size: 50px 50px;
   transform-origin: bottom;
-  /* 平滑过渡，模拟镜头阻尼 */
-  transition: transform 0.1s linear, background-position-x 0.1s linear; 
+  transition: transform 0.1s linear, background-position-x 0.1s linear;
+  pointer-events: none;
+}
+
+.fallback-panel {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px;
 }
 
 .fallback-text {
-  color: rgba(178, 44, 255, 0.8);
+  color: rgba(215, 160, 255, 0.95);
   font-size: 14px;
+  line-height: 1.6;
   text-align: center;
   text-shadow: 0 0 10px rgba(178, 44, 255, 0.5);
-  z-index: 2;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
+}
+
+.retry-camera-btn {
+  padding: 10px 22px;
+  background: rgba(178, 44, 255, 0.35);
+  border: 1px solid #b22cff;
+  border-radius: 20px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 0 14px rgba(178, 44, 255, 0.6);
 }
 </style>

@@ -51,6 +51,7 @@
         </div>
 
         <div class="action-buttons">
+          <el-button type="primary" @click="router.push('/map')">返回地图</el-button>
           <el-button type="success" @click="openUpdateDialog">修改资料 / 密码</el-button>
           <el-button @click="handleLogout">退出登录</el-button>
           <el-button type="danger" @click="handleDelete">注销账号</el-button>
@@ -141,8 +142,8 @@ onMounted(async () => {
 const forceLogout = () => {
   userStore.clearUser()
   try {
-    fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).catch(() => {})
-  } catch(e) {}
+    fetch(`${casdoorServerUrl}/api/logout`, { mode: 'no-cors' }).catch(() => { })
+  } catch (e) { }
   window.location.replace('/login')
 }
 
@@ -205,7 +206,7 @@ const handleLogout = async () => {
   try {
     await ElMessageBox.confirm('确定要退出当前账号吗？', '提示', { type: 'warning' })
     forceLogout()
-  } catch (e) {}
+  } catch (e) { }
 }
 
 const handleDelete = async () => {
@@ -222,19 +223,100 @@ const handleDelete = async () => {
 </script>
 
 <style scoped>
-.profile-container { display: flex; justify-content: center; padding: 40px 20px; }
-.profile-card { background: #fff; width: 100%; max-width: 500px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1); padding: 30px; }
-.profile-card h2 { text-align: center; margin-bottom: 24px; color: #333; }
-.avatar-section { text-align: center; margin-bottom: 20px; }
-.avatar { width: 80px; height: 80px; border-radius: 50%; border: 2px solid #eee; object-fit: cover; }
-.info-list { margin-bottom: 30px; }
-.info-item { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #f0f0f0; }
-.label { color: #666; min-width: 80px; }
-.value { font-weight: 500; color: #333; }
-.edit-box { display: flex; align-items: center; }
-.anon-display { display: flex; align-items: center; }
-.limit-warning { color: #F56C6C; font-size: 12px; margin-left: 8px; font-weight: normal; }
-.limit-info { color: #909399; font-size: 12px; margin-left: 8px; font-weight: normal; }
-.loading { text-align: center; color: #999; padding: 20px 0; }
-.action-buttons { display: flex; gap: 15px; justify-content: center; margin-top: 20px; }
+.profile-container {
+  display: flex;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.profile-card {
+  background: #fff;
+  width: 100%;
+  max-width: 500px;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  padding: 30px;
+}
+
+.profile-card h2 {
+  text-align: center;
+  margin-bottom: 24px;
+  color: #333;
+}
+
+.avatar-section {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.avatar {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 2px solid #eee;
+  object-fit: cover;
+}
+
+.info-list {
+  margin-bottom: 30px;
+}
+
+.info-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.label {
+  color: #666;
+  min-width: 80px;
+}
+
+.value {
+  font-weight: 500;
+  color: #333;
+}
+
+.edit-box {
+  display: flex;
+  align-items: center;
+}
+
+.anon-display {
+  display: flex;
+  align-items: center;
+}
+
+.limit-warning {
+  color: #F56C6C;
+  font-size: 12px;
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.limit-info {
+  color: #909399;
+  font-size: 12px;
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.loading {
+  text-align: center;
+  color: #999;
+  padding: 20px 0;
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 20px;
+}
+.action-buttons :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
 </style>

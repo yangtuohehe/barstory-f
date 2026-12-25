@@ -1,10 +1,10 @@
 {
-  "casdoorServerUrl": "http://192.168.0.101:8000",
+  "casdoorServerUrl": "https://filing-trustee-graduates-unsubscribe.trycloudflare.com",
   "clientId": "f449d4bc2bf2192228af",
   "organizationName": "BarStory_user",
   "appName": "barstory-backend",
   "redirectPath": "/callback",
-  "backendApiUrl": "http://192.168.0.101:8080",
+  "backendApiUrl": "https://choose-associate-electro-tissue.trycloudflare.com",
   "imgtuUploadUrl": "https://api.superbed.cn/upload",
   "superbedToken": "8e577b09d042d97c3655a5a174d315d2"
 }

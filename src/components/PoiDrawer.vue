@@ -1,7 +1,6 @@
 <!-- src/components/PoiDrawer.vue -->
 <template>
-  <el-drawer :model-value="visible" @update:model-value="$emit('update:visible',$event)" direction="btt" size="85%" :with-header="false" class="tweet-drawer" @open="onDrawerOpen">
-    <div v-if="poi" class="drawer-header">
+<el-drawer :model-value="visible" @update:model-value="$emit('update:visible',$event)" direction="btt" size="85%" :with-header="false" class="tweet-drawer" :before-close="handleBeforeClose" @open="onDrawerOpen">    <div v-if="poi" class="drawer-header">
       <h3>{{ poi.name }} 的树洞</h3>
       <el-button link @click="$emit('update:visible', false)">关闭</el-button>
     </div>
@@ -76,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import axios from 'axios'
 import TweetItem from './TweetItem.vue'
@@ -135,7 +134,22 @@ const uploadToThirdParty = async (options: any) => {
   }
 }
 
+let drawerOpenedAt = 0
+
+watch(() => props.visible, (val) => {
+  if (val) {
+    drawerOpenedAt = Date.now()
+  }
+})
+
+const handleBeforeClose = (done: () => void) => {
+  // 拦截打开瞬间（400ms 内）触控补发的 click 打在遮罩层上导致的秒关
+  if (Date.now() - drawerOpenedAt < 400) return
+  done()
+}
+
 const onDrawerOpen = async () => {
+  drawerOpenedAt = Date.now()
   if (props.poi) {
     newTweetContent.value = ''
     newTweetImageUrl.value = ''

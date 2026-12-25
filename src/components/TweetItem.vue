@@ -46,10 +46,14 @@ const bgColor = computed(() => {
   const red = props.tweet.redCount || 0
   const blue = props.tweet.blueCount || 0
   const total = red + blue
-  if (total === 0) return '#ffffff' 
+  if (total === 0) return '#ffffff'
   const redRatio = red / total
   const blueRatio = blue / total
-  return `rgba(${Math.round(255 * redRatio)}, 200, ${Math.round(255 * blueRatio)}, 0.1)` 
+  // 在红色 (245, 70, 70) 与蓝色 (64, 158, 255) 之间按比例插值
+  const r = Math.round(245 * redRatio + 64 * blueRatio)
+  const g = Math.round(70 * redRatio + 158 * blueRatio)
+  const b = Math.round(70 * redRatio + 255 * blueRatio)
+  return `rgba(${r}, ${g}, ${b}, 0.15)`
 })
 
 const vote = async (type: 'red' | 'blue') => {

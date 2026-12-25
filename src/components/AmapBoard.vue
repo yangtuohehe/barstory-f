@@ -22,6 +22,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import * as turf from '@turf/turf'
@@ -55,33 +56,95 @@ let cachedHexGrid: any = null
 let cachedPoiRadii: any[] = []
 let animFrameId: number | null = null
 
+let isPageActive = true
+let isUnmounted = false
+
+const safeRun = (fn: () => void) => {
+  try { fn() } catch (e) { console.warn('地图资源释放警告:', e) }
+}
+
 onMounted(async () => {
+  isUnmounted = false
   const container = document.getElementById('amap-container')
   if (container) container.innerHTML = ''
 
   await poiStore.startTracking()
-  initMap()
+  if (!isUnmounted) {
+    initMap()
+  }
 })
 
-onUnmounted(() => {
-  if (animFrameId) cancelAnimationFrame(animFrameId)
-  try {
-    if (markers.length > 0) { mapInstance?.remove(markers); markers = [] }
-    if (userMarker && mapInstance) { mapInstance.remove(userMarker); userMarker = null }
-    if (polygonLayer) {
-      if (polygonLayer.getSource()) polygonLayer.getSource().destroy()
-      polygonLayer.destroy(); polygonLayer = null
+const route = useRoute()
+
+watch(
+  () => route.path,
+  (newPath) => {
+    if (newPath === '/map') {
+      isPageActive = true
+      window.scrollTo(0, 0)
+      if (mapInstance && props.poiList.length > 0) {
+        if (!cachedHexGrid || cachedPoiRadii.length !== props.poiList.length) {
+          buildBaseGeometry()
+        }
+        triggerRenderFlow()
+      }
+    } else {
+      isPageActive = false
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId)
+        animFrameId = null
+      }
     }
-    if (locaInstance) { locaInstance.destroy(); locaInstance = null }
-    if (buildings && mapInstance) { mapInstance.remove(buildings); buildings = null }
-    if (mapInstance) { mapInstance.destroy(); mapInstance = null }
-  } catch (e) { }
+  }
+)
+
+onUnmounted(() => {
+  isUnmounted = true
+  isPageActive = false
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId)
+    animFrameId = null
+  }
+  // 每一步独立 try/catch，确保前面报错不会阻断 locaInstance 和 mapInstance 的销毁
+  safeRun(() => {
+    if (markers.length > 0 && mapInstance) mapInstance.remove(markers)
+    markers = []
+  })
+  safeRun(() => {
+    if (userMarker && mapInstance) mapInstance.remove(userMarker)
+    userMarker = null
+  })
+  safeRun(() => {
+    if (polygonLayer && locaInstance) locaInstance.remove(polygonLayer)
+  })
+  safeRun(() => {
+    if (polygonLayer) polygonLayer.destroy()
+    polygonLayer = null
+  })
+  safeRun(() => {
+    if (locaInstance) locaInstance.destroy()
+    locaInstance = null
+  })
+  safeRun(() => {
+    if (buildings && mapInstance) mapInstance.remove(buildings)
+    buildings = null
+  })
+  safeRun(() => {
+    if (mapInstance) {
+      mapInstance.clearMap()
+      mapInstance.destroy()
+      mapInstance = null
+    }
+  })
+  cachedHexGrid = null
+  cachedPoiRadii = []
 })
 
 const initMap = async () => {
   try {
     ; (window as any)._AMapSecurityConfig = { securityJsCode: '61232fe2a3cbc3d09eae4f898c836676' }
     AMap = await AMapLoader.load({ key: '96e150b4849e6187b936896458f754b3', version: '2.0', Loca: { version: '2.0.0' } })
+    if (isUnmounted) return
     Loca = (window as any).Loca
 
     mapInstance = new AMap.Map('amap-container', {
@@ -132,7 +195,14 @@ const renderUserMarker = (lng: number, lat: number) => {
   if (!userMarker) {
     const markerDiv = document.createElement('div')
     markerDiv.className = 'user-gps-dot'
-    userMarker = new AMap.Marker({ position: [lng, lat], content: markerDiv, offset: new AMap.Pixel(-8, -8), zIndex: 999 })
+    userMarker = new AMap.Marker({
+      position: [lng, lat],
+      content: markerDiv,
+      offset: new AMap.Pixel(-8, -8),
+      zIndex: 50,
+      clickable: false,
+      bubble: true
+    })
     mapInstance.add(userMarker)
   } else {
     userMarker.setPosition([lng, lat])
@@ -142,6 +212,7 @@ const renderUserMarker = (lng: number, lat: number) => {
 watch(
   () => [props.poiList, props.newlyDiscoveredIds, props.newlyUnlockedIds],
   () => {
+    if (!isPageActive) return
     if (locaInstance && mapInstance && props.poiList.length > 0) {
       if (!cachedHexGrid || cachedPoiRadii.length !== props.poiList.length) {
         buildBaseGeometry()
@@ -206,23 +277,48 @@ const renderMarkers = () => {
   visiblePois.forEach(poi => {
     const isNew = props.newlyDiscoveredIds.includes(poi.id) || props.newlyUnlockedIds.includes(poi.id)
     const markerDiv = document.createElement('div')
-    const stateClass = poi.isUnlocked ? 'unlocked-marker' : 'locked-marker'
+
+    const emptyCupSvg = `
+      <svg class="empty-cup-svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 4h16l-8 9z" />
+        <path d="M12 13v7" />
+        <path d="M8 20h8" />
+      </svg>
+    `
+
+    const stateClass = !poi.isUnlocked
+      ? 'locked-marker'
+      : poi.hasUnread
+        ? 'unlocked-marker unread-marker'
+        : 'unlocked-marker read-marker'
     const animClass = isNew ? 'newly-born' : ''
 
     markerDiv.className = `custom-marker ${stateClass} ${animClass}`
-    markerDiv.innerHTML = poi.isUnlocked ? `<span class="cup-icon">🍸</span>` : `<span class="cup-icon">🍸</span><span class="lock-tag">🔒</span>`
+    if (!poi.isUnlocked) {
+      markerDiv.innerHTML = `<span class="cup-icon">🍸</span><span class="lock-tag">🔒</span>`
+    } else if (poi.hasUnread) {
+      markerDiv.innerHTML = `<span class="cup-icon">🍸</span>`
+    } else {
+      markerDiv.innerHTML = emptyCupSvg
+    }
 
     const marker = new AMap.Marker({
       position: new AMap.LngLat(poi.longitude, poi.latitude),
       content: markerDiv,
       title: poi.name,
-      offset: new AMap.Pixel(-16, -28),
-      zIndex: poi.isUnlocked ? 110 : 100
+      offset: new AMap.Pixel(-22, -34),
+      zIndex: poi.isUnlocked ? 110 : 100,
+      clickable: true
     })
+    let lastClickTime = 0
     marker.on('click', () => {
+      const now = Date.now()
+      if (now - lastClickTime < 400) return
+      lastClickTime = now
       mapInstance.panTo([poi.longitude, poi.latitude])
       emit('poi-click', poi)
     })
+
     markers.push(marker)
   })
   mapInstance.add(markers)
@@ -274,7 +370,7 @@ const updateHexagonColors = (animProgress: number) => {
       const currentPoi = props.poiList.find(p => p.id === pr.originalData.id) || pr.originalData
 
       if (minD <= pr.radius
-      
+
       ) {
         const ratio = minD / pr.radius
 
@@ -319,6 +415,7 @@ const backToLocation = () => {
   width: 100%;
   height: 100%;
   background-color: #050a14;
+  touch-action: none;
 }
 
 .locating-mask {
@@ -441,6 +538,8 @@ const backToLocation = () => {
 }
 
 :deep(.custom-marker) {
+  padding: 6px;
+  /* 新增：扩大手机端点击热区 */
   position: relative;
   font-size: 28px;
   cursor: pointer;
@@ -529,33 +628,43 @@ const backToLocation = () => {
   position: absolute;
   bottom: 40px;
   right: 20px;
-  padding: 8px 16px; /* 用 padding 撑开成方框 */
-  background: rgba(15, 20, 30, 0.85);
-  border: 1px solid rgba(0, 255, 204, 0.4);
-  border-radius: 8px; /* 圆润边角 */
-  color: #ffffff; /* 白色文字 */
-  font-size: 13px; /* 舒适的字号 */
+  padding: 8px 16px;
+  background: rgba(0, 255, 204, 0.22);
+  border: 1px solid rgba(0, 255, 204, 0.75);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 13px;
   font-weight: bold;
   letter-spacing: 1px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  z-index: 9999; 
-  pointer-events: auto; 
-  box-shadow: 0 0 10px rgba(0, 255, 204, 0.15);
-  transition: all 0.3s ease;
+  z-index: 100; /* 低于 el-drawer（~2000），树洞栏弹出时会被正常遮盖 */
+  pointer-events: auto;
+  box-shadow: 0 0 15px rgba(0, 255, 204, 0.55), inset 0 0 8px rgba(0, 255, 204, 0.2);
+  transition: transform 0.2s ease;
   backdrop-filter: blur(5px);
   user-select: none;
+}
+
+.back-location-btn:active {
+  transform: scale(0.96);
 }
 
 .back-location-btn:hover {
   background: rgba(0, 255, 204, 0.25);
   box-shadow: 0 0 15px rgba(0, 255, 204, 0.6);
-  transform: translateY(-2px); /* 悬浮时轻微上浮，手感更好 */
+  transform: translateY(-2px);
+  /* 悬浮时轻微上浮，手感更好 */
 }
 
-.back-location-btn:active {
-  transform: translateY(1px);
+
+
+/* 已读无更新：镂空紫色空酒杯 */
+:deep(.read-marker .empty-cup-svg) {
+  color: #c88cff;
+  opacity: 0.78;
+  filter: drop-shadow(0 0 6px rgba(178, 44, 255, 0.55));
 }
 </style>
